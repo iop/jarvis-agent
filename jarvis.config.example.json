@@ -16,8 +16,8 @@
     "ciFixRounds": 2,
     "reviewRounds": 3,
     "taskTimeoutMinutes": 60,
-    "maxTurnsPerRun": 60,
-    "maxBudgetUsdPerRun": 3,
+    "maxTurnsPerRun": 8,
+    "maxBudgetUsdPerRun": 2,
     "dailyBudgetTokens": 50000000,
     "maxPrCommentsPerDay": 100,
     "maxCommitsPerDay": 100,
@@ -30,9 +30,9 @@
     "pollSeconds": 60
   },
   "models": {
-    "dispatcher": "sonnet",
-    "worker": "sonnet",
-    "reviewer": "sonnet"
+    "dispatcher": "haiku",
+    "worker": "haiku",
+    "reviewer": "haiku"
   },
   "allowlist": {
     "githubReviewers": ["github-login-of-a-reviewer"],
