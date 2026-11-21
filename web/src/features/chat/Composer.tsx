@@ -1,6 +1,7 @@
-import { useRef, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import { Icon } from '../../components/Icon';
 import styles from './Composer.module.css';
+import { useVoiceInput } from './useVoiceInput';
 
 interface ComposerProps {
   value: string;
@@ -36,6 +37,18 @@ export function Composer({
       result.catch(() => onValueChange(text));
     }
   };
+
+  // The voice callback runs later, so it reads the latest text from a ref, not from a stale render.
+  const latest = useRef(value);
+  useEffect(() => {
+    latest.current = value;
+  }, [value]);
+  const voice = useVoiceInput((text) => {
+    const current = latest.current;
+    const joined = current === '' || /\s$/.test(current) ? `${current}${text}` : `${current} ${text}`;
+    latest.current = joined;
+    onValueChange(joined);
+  });
 
   const input = useRef<HTMLTextAreaElement>(null);
   const focusInput = (event: MouseEvent<HTMLDivElement>) => {
@@ -86,6 +99,23 @@ export function Composer({
         {/* Clicking the toolbar's empty space puts the caret in the field, like clicking the frame. */}
         <div className={styles.toolbar} onMouseDown={focusInput}>
           <p className={styles.hint}>Enter — send, Shift+Enter — new line</p>
+          {voice.supported ? (
+            <button
+              type="button"
+              className={styles.mic}
+              aria-label={voice.listening ? 'Stop dictation' : 'Dictate message'}
+              aria-pressed={voice.listening}
+              disabled={offline}
+              onClick={voice.toggle}
+            >
+              <Icon name="mic" size="sm" />
+            </button>
+          ) : null}
+          {voice.error ? (
+            <p role="alert" className={styles.voiceError}>
+              Voice input failed: {voice.error}
+            </p>
+          ) : null}
           <button
             type="button"
             className={styles.send}

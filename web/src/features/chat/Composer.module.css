@@ -83,6 +83,42 @@
   cursor: text;
 }
 
+.mic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  transition: color var(--duration-base) var(--ease-out);
+}
+
+.mic:hover:not(:disabled),
+.mic[aria-pressed='true'] {
+  color: var(--color-accent);
+}
+
+.mic:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.mic:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.voiceError {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
 .send {
   display: inline-flex;
   align-items: center;
