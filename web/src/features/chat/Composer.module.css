@@ -83,6 +83,37 @@
   cursor: text;
 }
 
+.langs {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.lang {
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.lang:hover:not(:disabled),
+.lang[aria-pressed='true'] {
+  color: var(--color-accent);
+}
+
+.lang:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.lang:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .mic {
   display: inline-flex;
   align-items: center;
@@ -98,9 +129,13 @@
   transition: color var(--duration-base) var(--ease-out);
 }
 
-.mic:hover:not(:disabled),
-.mic[aria-pressed='true'] {
+.mic:hover:not(:disabled) {
   color: var(--color-accent);
+}
+
+/* Recording: red, and the label reads "Stop dictation" (not colour alone). */
+.mic[aria-pressed='true'] {
+  color: var(--color-danger);
 }
 
 .mic:focus-visible {

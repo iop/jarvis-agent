@@ -100,6 +100,23 @@ export function Composer({
         <div className={styles.toolbar} onMouseDown={focusInput}>
           <p className={styles.hint}>Enter — send, Shift+Enter — new line</p>
           {voice.supported ? (
+            <div role="group" aria-label="Dictation language" className={styles.langs}>
+              {voice.languages.map((language) => (
+                <button
+                  key={language.code}
+                  type="button"
+                  className={styles.lang}
+                  aria-label={language.label}
+                  aria-pressed={voice.lang === language.code}
+                  disabled={offline || voice.listening}
+                  onClick={() => voice.chooseLang(language.code)}
+                >
+                  {language.short}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {voice.supported ? (
             <button
               type="button"
               className={styles.mic}

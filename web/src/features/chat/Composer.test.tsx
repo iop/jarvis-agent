@@ -30,6 +30,7 @@ function Harness({ onSend }: { onSend: (text: string) => void }) {
 describe('Composer dictation', () => {
   beforeEach(() => {
     FakeRecognition.last = undefined;
+    localStorage.clear();
   });
   afterEach(() => {
     delete (window as unknown as Record<string, unknown>).SpeechRecognition;
@@ -81,5 +82,50 @@ describe('Composer dictation', () => {
     act(() => FakeRecognition.last!.onerror?.({ error: 'not-allowed' }));
 
     expect(screen.getByRole('alert')).toHaveTextContent('Voice input failed: not-allowed');
+  });
+
+  it('offers English, Ukrainian and Russian, with Russian selected by default', () => {
+    (window as unknown as Record<string, unknown>).SpeechRecognition = FakeRecognition;
+    render(<Harness onSend={vi.fn()} />);
+
+    expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Ukrainian' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Russian' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('starts recognition in the language picked before the press', async () => {
+    (window as unknown as Record<string, unknown>).SpeechRecognition = FakeRecognition;
+    render(<Harness onSend={vi.fn()} />);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: 'English' }));
+    await user.click(screen.getByRole('button', { name: 'Dictate message' }));
+    expect(FakeRecognition.last!.lang).toBe('en-US');
+    act(() => FakeRecognition.last!.onend?.());
+
+    await user.click(screen.getByRole('button', { name: 'Ukrainian' }));
+    await user.click(screen.getByRole('button', { name: 'Dictate message' }));
+    expect(FakeRecognition.last!.lang).toBe('uk-UA');
+  });
+
+  it('remembers the picked language in this browser', async () => {
+    (window as unknown as Record<string, unknown>).SpeechRecognition = FakeRecognition;
+    const first = render(<Harness onSend={vi.fn()} />);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: 'Ukrainian' }));
+    first.unmount();
+
+    render(<Harness onSend={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Ukrainian' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('does not let the language change while recording', async () => {
+    (window as unknown as Record<string, unknown>).SpeechRecognition = FakeRecognition;
+    render(<Harness onSend={vi.fn()} />);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: 'Dictate message' }));
+    expect(screen.getByRole('button', { name: 'English' })).toBeDisabled();
   });
 });
