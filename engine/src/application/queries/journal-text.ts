@@ -220,6 +220,8 @@ export function describeJournalEvent(event: TaskEvent): JournalText {
       return ownerInput(event);
     case 'worker_input':
       return workerInput(data);
+    case 'waits_on_ci':
+      return { text: 'Waiting for CI to pass on this commit', group: 'ci' };
     case 'retry_requested':
       return { text: `Retry requested for ${str(data, 'stage')}`, group: 'stage' };
     case 'run_stalled':

@@ -287,6 +287,12 @@ A new block in `JarvisConfigSchema`, strict, every field with a default, absent 
 - **Runs used different models** (tokens are not strictly comparable). The threshold still uses raw
   tokens (owner decision); the report names the models next to the percentage and shows the estimated
   cost beside it, so the owner can discount accordingly.
+- **The task is over its time limit.** The retro is not a worker run, so it neither counts toward nor
+  is stopped by `limits.taskTimeoutMinutes` (WRK-11). Observed on T-19 (2026-12-03), before this spec
+  was built: the owner asked the task's worker to run the `workflow-retro` skill on a task with 112 of
+  90 active minutes used; the new worker run tripped the timeout check within seconds, the task went
+  `Failed` and the run was stopped before the skill did anything. Until the `retro` role exists, a
+  manual retro on such a task needs a larger limit and `Retry`, or a local Claude Code session.
 
 ## 10. Decisions it relies on
 

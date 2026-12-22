@@ -1,4 +1,4 @@
-import { diffPullRequest, type PullRequestSnapshot } from '../../domain/index.js';
+import { diffPullRequest, type PullRequestSnapshot, type Task } from '../../domain/index.js';
 import type { BodyOf } from '../conversation/message-bodies.js';
 import type { ThreadMessages } from '../conversation/thread-messages.js';
 import type { Clock } from '../ports/clock.js';
@@ -18,6 +18,9 @@ interface Rerun {
 }
 
 const NOTHING = { rerun: null, changes: 0 } as const;
+
+/** Stages in which a task has a PR and waits, on the PR itself or on someone who was asked about it. */
+const WATCHED: readonly Task['stage'][] = ['PR Open', 'Fixing', 'Blocked'];
 
 /**
  * One watcher tick (CI-01, CI-02, CI-07, CI-09), called by the timer every `watch.pollSeconds`.
@@ -63,9 +66,16 @@ export class PollPullRequests {
   private async pollOne(watch: Watch, botLogin: string): Promise<void> {
     const { uow, codeHost } = this.deps;
     // Only a task waiting on its PR is judged. While the worker fixes (Fixing) the state stays as it
-    // was, so what happened on the new head is still new when the task is back in PR Open.
-    const task = await uow.run((tx) => tx.tasks.get(watch.taskId));
-    if (task === null || task.stage !== 'PR Open') return;
+    // was, so what happened on the new head is still new when the task is back in PR Open. A task left
+    // in Fixing or Blocked with no live run is read too, but only to notice that its wait is over.
+    const task = await uow.run(async (tx) => {
+      const found = await tx.tasks.get(watch.taskId);
+      if (found === null || !WATCHED.includes(found.stage)) return null;
+      return found.stage === 'PR Open' || (await this.deps.handler.isParked(tx, found))
+        ? found
+        : null;
+    });
+    if (task === null) return;
 
     // ADR-0012: the PR lives in the task's target repo, which is not always the default one. Asking
     // the default repo for the same number would read a different PR, or none at all.
@@ -94,11 +104,20 @@ export class PollPullRequests {
     return transact(this.deps, async (tx, outbox) => {
       // Read again inside the transaction: the task may have moved while the snapshot was fetched.
       const current = await tx.watches.get(watch.taskId);
-      const task = await tx.tasks.get(watch.taskId);
-      if (current === null || task === null || task.stage !== 'PR Open' || task.pr === null) {
+      let task = await tx.tasks.get(watch.taskId);
+      if (current === null || task === null || task.pr === null) return NOTHING;
+      if (current.prNumber !== watch.prNumber) return NOTHING;
+      const ended = snapshot.state === 'merged' || snapshot.state === 'closed';
+      if (task.stage !== 'PR Open') {
+        if (!(await handler.isParked(tx, task))) return NOTHING;
+        if (!ended && !(await handler.waitIsOver(tx, task, snapshot))) return NOTHING;
+        task = await handler.returnToPrOpen(tx, outbox, task, ended ? 'pr_ended' : 'ci_passed');
+      }
+      // A cancelled check on a closed pull request used to read as a CI failure and wake the worker.
+      if (snapshot.state === 'merged' || snapshot.state === 'closed') {
+        await handler.pullRequestEnded(tx, outbox, task, snapshot.state);
         return NOTHING;
       }
-      if (current.prNumber !== watch.prNumber) return NOTHING;
 
       const context = { botLogin, reviewers: config.current().allowlist.githubReviewers };
       const diff = diffPullRequest(current.state, snapshot, context);

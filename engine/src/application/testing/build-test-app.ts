@@ -1,4 +1,4 @@
-import type { TaskStage, TaskKind } from '@jarvis/shared';
+import type { SubscriptionPlan, TaskStage, TaskKind } from '@jarvis/shared';
 import {
   attachPullRequest,
   createTask,
@@ -8,6 +8,8 @@ import {
   type Task,
   type Thread,
 } from '../../domain/index.js';
+import type { AttachmentStore } from '../ports/attachment-store.js';
+import type { OwnerNotifier } from '../ports/owner-notifier.js';
 import { createApplication, type Application } from '../create-application.js';
 import type { RunIdentity } from '../run-identity.js';
 import { ThreadMessages } from '../conversation/thread-messages.js';
@@ -34,6 +36,7 @@ import {
   FakeRepoResolver,
   FakeWorktreeManager,
   InMemoryArtifactStore,
+  InMemoryAttachmentStore,
   RecordingEventBus,
   RecordingLogger,
   RecordingOwnerChannel,
@@ -63,6 +66,13 @@ const UI_CHECK_PATH_TO: Readonly<Partial<Record<TaskStage, readonly TaskStage[]>
   Done: ['Context', 'Reviewing', 'Done'],
 };
 
+/** docs/specs/research-tasks.md: a `research` task goes Intake -> Context -> Done. */
+const RESEARCH_PATH_TO: Readonly<Partial<Record<TaskStage, readonly TaskStage[]>>> = {
+  Intake: [],
+  Context: ['Context'],
+  Done: ['Context', 'Done'],
+};
+
 export interface SeededTask {
   readonly thread: Thread;
   readonly task: Task;
@@ -76,6 +86,7 @@ export interface TestApp extends Application {
   readonly worktrees: FakeWorktreeManager;
   readonly repos: FakeRepoResolver;
   readonly artifacts: InMemoryArtifactStore;
+  readonly attachments: InMemoryAttachmentStore;
   readonly codeHost: FakeCodeHost;
   /** ADR-0022: scripts what the gate's commands do, and records what it was asked to run. */
   readonly checkRunner: FakeCheckRunner;
@@ -138,8 +149,14 @@ export interface TestAppOptions {
   readonly realRuns?: boolean;
   /** ADR-0022: `false` plays an engine with no GitHub token (`open_pr` answers `host_unconfigured`). */
   readonly hostConfigured?: boolean;
+  /** ADR-0035: where notifications go; off when left out. */
+  readonly notifier?: OwnerNotifier;
+  /** The owner's Claude plan the overview reports; unknown when left out. */
+  readonly subscriptionPlan?: SubscriptionPlan | null;
   /** Masks secrets in text that leaves the machine (a pull-request comment). Default: none. */
   readonly redact?: (text: string) => string;
+  /** ADR-0032: use this store (the file adapter in an HTTP test) instead of the in-memory one. */
+  readonly attachmentStore?: AttachmentStore;
 }
 
 /** In-memory fakes for every port plus the wired use cases; reused by later tasks' tests. */
@@ -152,6 +169,7 @@ export function buildTestApp(options: TestAppOptions = {}): TestApp {
   const worktrees = new FakeWorktreeManager();
   const repos = new FakeRepoResolver();
   const artifacts = new InMemoryArtifactStore(clock);
+  const attachments = new InMemoryAttachmentStore();
   const codeHost = new FakeCodeHost();
   const checkRunner = new FakeCheckRunner();
   const branchPublisher = new FakeBranchPublisher(checkRunner);
@@ -179,6 +197,7 @@ export function buildTestApp(options: TestAppOptions = {}): TestApp {
     worktrees,
     repos,
     artifacts,
+    attachments: options.attachmentStore ?? attachments,
     codeHost,
     checkRunner,
     branchPublisher,
@@ -196,8 +215,12 @@ export function buildTestApp(options: TestAppOptions = {}): TestApp {
     ownerPlugin,
     version: '0.0.0-test',
     logger,
+    ...(options.notifier === undefined ? {} : { notifier: options.notifier }),
     ...(options.realRuns === true ? {} : { coordinator: runs }),
     ...(options.hostConfigured === undefined ? {} : { hostConfigured: options.hostConfigured }),
+    ...(options.subscriptionPlan === undefined
+      ? {}
+      : { subscriptionPlan: { current: async () => options.subscriptionPlan ?? null } }),
   });
   const threadMessages = new ThreadMessages({ ids, clock });
   const statusCard = new StatusCard({ messages: threadMessages, config });
@@ -234,13 +257,19 @@ export function buildTestApp(options: TestAppOptions = {}): TestApp {
         id,
         threadId: thread.id,
         title: 'Seeded task',
-        branch: kind === 'ui_check' ? `jarvis-check/${id}` : `jarvis/${id}`,
+        branch:
+          kind === 'ui_check' ? `jarvis-check/${id}` : kind === 'research' ? '' : `jarvis/${id}`,
         at: clock.now(),
         targetRepo: options.targetRepo ?? null,
         kind,
         pr: options.pr ?? null,
       });
-      const path = kind === 'ui_check' ? UI_CHECK_PATH_TO[stage] : PATH_TO[stage];
+      const path =
+        kind === 'ui_check'
+          ? UI_CHECK_PATH_TO[stage]
+          : kind === 'research'
+            ? RESEARCH_PATH_TO[stage]
+            : PATH_TO[stage];
       if (path === undefined) {
         throw new Error(`seed: a ${kind} task cannot be seeded in ${stage}`);
       }
@@ -294,6 +323,7 @@ export function buildTestApp(options: TestAppOptions = {}): TestApp {
     worktrees,
     repos,
     artifacts,
+    attachments,
     codeHost,
     checkRunner,
     branchPublisher,

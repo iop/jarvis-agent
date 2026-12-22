@@ -8,19 +8,32 @@ export function toThreadDto(
   task: Task | null,
   hasOpenCard: boolean,
   working: ReadonlySet<string>,
+  defaultRepo: { readonly owner: string; readonly name: string } | null,
 ): ThreadDto {
   return {
     id: thread.id,
     title: thread.title,
     taskId: task?.id ?? null,
     stage: task?.stage ?? null,
+    kind: task?.kind ?? null,
     working: task !== null && working.has(task.id),
     held: task?.held ?? false,
     model: task?.model ?? null,
     prNumber: task?.pr?.number ?? null,
     prUrl: task?.pr?.url ?? null,
+    repo: repoOf(task, defaultRepo),
+    branch: task?.branch ?? null,
     waitingForOwner: threadNeedsOwner(task, hasOpenCard),
     archived: thread.archivedAt !== null,
     lastActivityAt: thread.updatedAt,
   };
+}
+
+function repoOf(
+  task: Task | null,
+  defaultRepo: { readonly owner: string; readonly name: string } | null,
+): string | null {
+  if (task === null) return null;
+  const repo = task.targetRepo ?? defaultRepo;
+  return repo === null ? null : `${repo.owner}/${repo.name}`;
 }

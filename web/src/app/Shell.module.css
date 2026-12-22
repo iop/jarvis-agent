@@ -1,198 +1,125 @@
-/* Header and navigation float as frosted-glass panels over the ambient page. */
-.shell {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+/*
+ * The app fills the viewport edge to edge (GR-24): no page margin, window frame, radius or shadow. The
+ * columns are opaque surfaces separated by one hairline.
+ */
+.window {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   height: 100%;
-  padding: var(--space-3);
-}
-
-.header {
-  position: relative;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 3.5rem;
-  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
-  background: var(--color-surface);
-  background-image: var(--glass-highlight);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-  backdrop-filter: var(--glass-blur);
-}
-
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.logo {
-  display: inline-grid;
-  place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  color: var(--color-accent-contrast);
-  background: var(--color-accent);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 0 18px var(--color-glow);
-}
-
-.product {
-  font-size: var(--font-size-lg);
-  font-weight: 650;
-  letter-spacing: -0.02em;
-}
-
-.local {
-  padding: 0.0625rem var(--space-2);
-  color: var(--color-text-muted);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  letter-spacing: var(--letter-spacing-caps);
-}
-
-.status {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  margin-inline-start: auto;
-}
-
-.body {
-  display: flex;
-  flex: 1;
-  gap: var(--space-3);
   min-height: 0;
-}
-
-.nav {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  flex: none;
-  width: var(--nav-width);
-  padding: var(--space-5) var(--space-3);
   overflow: hidden;
-  background: var(--color-surface);
-  background-image: var(--glass-highlight);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-  backdrop-filter: var(--glass-blur);
-  transition:
-    width var(--duration-base) var(--ease-out),
-    padding var(--duration-base) var(--ease-out);
+  background: var(--color-main);
 }
 
-/* Icon-only rail: names stay in the DOM for screen readers and show as a tooltip on hover. */
-.collapsed {
-  width: var(--nav-width-collapsed);
-  padding-inline: var(--space-2);
-}
-
-.collapsed .link {
-  justify-content: center;
-  padding-inline: 0;
-}
-
-.navToggle {
-  display: inline-grid;
-  place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  padding: 0;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  transition:
-    background-color var(--duration-base) var(--ease-out),
-    color var(--duration-base) var(--ease-out);
-}
-
-.navToggle:hover {
-  color: var(--color-text);
-  background: var(--color-surface-hover);
-}
-
-.navToggle:focus-visible {
-  outline: none;
-  box-shadow: var(--ring);
-}
-
-.group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.group + .group {
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--color-border);
-}
-
-.link {
+.column {
   position: relative;
   display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 2.5rem;
-  padding: var(--space-2) var(--space-3);
-  color: var(--color-text-muted);
-  border-radius: var(--radius-md);
-  font-weight: var(--font-weight-medium);
-  text-decoration: none;
-  transition:
-    background-color var(--duration-base) var(--ease-out),
-    color var(--duration-base) var(--ease-out);
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  isolation: isolate;
+  background: var(--color-main);
 }
 
-.linkIcon {
-  opacity: 0.85;
+/*
+ * Depth only in the chat (GR-26): a soft gradient with a very slow glow behind the feed. The feed
+ * components stay transparent over it; it carries no information. Other routes use the plain surface.
+ * Only transform animates; reduced motion stops it.
+ */
+.column[data-chat] {
+  background: var(--chat-bg);
 }
 
-.linkLabel {
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.link:hover {
-  color: var(--color-text);
-  background: var(--color-surface-hover);
-}
-
-.active {
-  color: var(--color-text);
-  background: var(--color-accent-subtle);
-  box-shadow: inset 0 1px 0 var(--glass-edge);
-  font-weight: var(--font-weight-semibold);
-}
-
-/* The active item is marked by a bar and weight, not colour alone. */
-.active::before {
+.column[data-chat]::before {
   position: absolute;
-  inset-block: 0.5rem;
-  inset-inline-start: 0;
-  width: 3px;
-  background: var(--color-accent);
-  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  inset: -20%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(34% 38% at 24% 12%, var(--chat-glow-1), transparent 70%),
+    radial-gradient(30% 36% at 80% 30%, var(--chat-glow-2), transparent 70%),
+    radial-gradient(34% 34% at 50% 88%, var(--chat-glow-3), transparent 70%);
+  animation: glow 40s ease-in-out infinite alternate;
   content: '';
 }
 
-.active .linkIcon {
-  color: var(--color-accent);
-  opacity: 1;
+@keyframes glow {
+  from {
+    transform: translate3d(-2%, -1%, 0) scale(1);
+  }
+
+  to {
+    transform: translate3d(2%, 2%, 0) scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .column[data-chat]::before {
+    animation: none;
+  }
 }
 
 .main {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   overflow: auto;
-  border-radius: var(--radius-lg);
+}
+
+/* Empty it takes no space. The task panel renders into it: 300 px, a flat opaque pane (GR-25). */
+.panelSlot {
+  position: relative;
+  min-height: 0;
+  background: var(--color-window);
+  border-inline-start: 1px solid var(--color-line);
+}
+
+.panelSlot:empty {
+  display: none;
+}
+
+.panelSlot:not(:empty) {
+  /* `--panel-width`: the owner's drag (TaskPanel), 300 px by default. */
+  width: var(--panel-width, 300px);
+}
+
+/* Below 1100 px the panel is an overlay on the right edge (GR-3). */
+@media (max-width: 1099px) {
+  .panelSlot:not(:empty) {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: 20;
+    width: min(var(--panel-width, 300px), 100%);
+    box-shadow: var(--shadow-dialog);
+  }
+}
+
+/* Wraps the top bar so the shell can make it inert with the rest while the drawer is open. */
+.barSlot {
+  display: contents;
+}
+
+/*
+ * Below 720 px (MB-1, MB-4): a top bar over the main column; the sidebar lives in the drawer. The
+ * task panel (MB-6) covers the whole screen. Safe-area insets keep the notch and the home indicator clear.
+ */
+@media (max-width: 719px) {
+  .window {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+    padding-block-end: env(safe-area-inset-bottom, 0px);
+  }
+
+  .panelSlot:not(:empty) {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    width: 100%;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+      env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    border-inline-start: 0;
+    box-shadow: none;
+  }
 }

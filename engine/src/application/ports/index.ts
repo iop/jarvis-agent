@@ -1,4 +1,6 @@
 export type { BudgetResetRepository } from './budget-reset-repository.js';
+export type { SubscriptionLimitsRepository } from './subscription-limits-repository.js';
+export type { SubscriptionPlanSource } from './subscription-plan-source.js';
 export type { BranchPublisher, BranchStatus, PushResult } from './branch-publisher.js';
 export type { CheckResult, CheckRunOutcome, CheckRunner, CheckRunSpec } from './check-runner.js';
 export type { AgentRunner, RunEventBody, RunHandle, RunListener, RunSpec } from './agent-runner.js';
@@ -37,7 +39,8 @@ export type { ProfileStore } from './profile-store.js';
 export type { RepoCommands, RepoInfo } from './repo-info.js';
 export type { RepoResolver } from './repo-resolver.js';
 export type { QueuedWorkerRun, RunCoordinator, WorkerRunReason } from './run-coordinator.js';
-export type { RunRepository, RunTotals, UsageBreakdown } from './run-repository.js';
+export type { RunRepository, RunTotals, ToolFailure, UsageBreakdown } from './run-repository.js';
+export { JARVIS_REFUSAL_OK, JARVIS_REFUSAL_REASON, JARVIS_TOOL_PREFIX } from './run-repository.js';
 export type { Session, SessionRepository } from './session-repository.js';
 export type { TaskRepository } from './task-repository.js';
 export type { ThreadRepository } from './thread-repository.js';

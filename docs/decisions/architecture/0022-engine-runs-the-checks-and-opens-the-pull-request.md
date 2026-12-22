@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-10
-decision-makers: ['Ivan Lapa'] # owner: the engine runs the checks, refuses on red, pushes the branch and opens the draft PR; the worker gets no GH_TOKEN (2026-11-10); drafted by Claude
+decision-makers: ['owner'] # owner: the engine runs the checks, refuses on red, pushes the branch and opens the draft PR; the worker gets no GH_TOKEN (2026-11-10); drafted by Claude
 scope:
   [
     'agent/prompts/worker.md',
@@ -19,6 +19,9 @@ scope:
     'engine/src/infrastructure/git/**',
     'engine/src/infrastructure/github/**',
     'engine/src/infrastructure/claude/{child-env,claude-cli-runner,run-args}.ts',
+    'engine/src/presentation/{mcp,http}/**',
+    'agent/templates/{context,plan}.md',
+    'agent/skills/sdd-flow/SKILL.md',
     'engine/src/container.ts',
   ]
 supersedes: []
@@ -428,6 +431,86 @@ Confirmation:
   CHECK: use-case tests on fakes; adapter test for `hasCiWorkflow`.
 - RULE: the base comparison never runs in the task's worktree.
   CHECK: use-case test (cwd is the engine's checkout); int test of `withBaseCheckout`.
+
+## Amendment 2026-12-02: the worker chooses the list, proves it runs, and the owner approves it
+
+**What went wrong.** T-14 (burnjohn/quick-blog) built, reviewed and UI-checked its feature, then could not
+open its PR. Its `AGENTS.md` says "`npm test` in `client/` or `server/`"; the engine's parser
+(`parse-agents-md.ts`) read that as a root `npm test` and dropped the row "`cd client && npm run lint && npm run
+build`" because it starts with `cd`. The repository root has no `package.json`, so the frozen list could not
+run anywhere — and the worker, which had run the right commands all along, was not allowed to correct it:
+with commands in `AGENTS.md` it could only narrow the list. Nothing checked that a command could start until
+`open_pr`, after all the work. A text parser cannot know that prose about directories changes a command; the
+worker, which reads the repository and has a shell, can — and can prove it by running the command.
+
+**Decision (owner, 2026-12-02).**
+
+1. **The worker's list wins.** At `submit_spec_for_approval` the worker passes `checkCommands`: the commands
+   it worked out from `AGENTS.md`, the package scripts, CI and the README, written as they run from the
+   worktree root, and **ran once on the base** before changing anything, recorded in `context.md` → Check
+   commands with their source line and base result. `resolveCheckCommands` takes that list as it is
+   (`source: 'worker'`); the "may only narrow `AGENTS.md`" rule and the `checks_not_in_agents_md` refusal are
+   gone. The parser stays as a fallback (the worker passed none → `AGENTS.md`'s list, `source: 'agents_md'`)
+   and as a marker: a worker command the parser did not find is listed on the card as "not found in
+   AGENTS.md" and journalled in `checks_declared.unlisted`.
+2. **`propose_checks({commands, reason})`** — a worker tool for Implementing, Reviewing and Fixing. When an
+   approved command cannot run as written, the worker proposes the whole corrected list with the error as
+   the reason. The engine raises the same `jarvis:update_checks` permission card the refresh from main
+   uses, with `origin: 'worker'`, the old and new list and the reason, and the call waits for the answer
+   (`RequestPermission` + `AwaitPermission`, as `comment_on_pr` does). Allow → `checks_fixed {source:
+   'worker_proposed'}` through `settleChecksRequest`; deny or expiry → the approved list stays
+   (`declined`). Nothing new runs before the owner allows it.
+3. **Only an engine-read list follows main.** The 2026-11-11 refresh applies to `checks_fixed` sources the
+   engine read from `AGENTS.md` (`agents_md`, `agents_md_fallback`, `base_refresh`, `base_refresh_approved`,
+   and a legacy row with no source); a list the worker chose and the owner approved (`worker`,
+   `worker_proposed`) stays as approved. This includes a worker list identical to `AGENTS.md`'s wording:
+   it no longer narrows itself when main drops a command.
+4. **`jarvis:*` permission requests come from engine code only.** The generic `approve` route refuses a
+   `tool_name` starting with `jarvis:`, so a model cannot forge a check-list card with inputs of its own.
+
+**Why this keeps the drivers.** "A model must not be able to make the engine run a command it chose at PR
+time" still holds: every list, the worker's included, runs only after the owner approved its exact strings
+on a card, and `propose_checks` is the same kind of card. The narrowing rule added nothing on top of that
+approval except a false sense of safety in the one case where it failed: it trusted a regex's reading of
+`AGENTS.md` over a list the worker had run. The card's "not found in AGENTS.md" marker keeps the owner's
+attention on exactly the commands that did not come from the repository's own rules.
+
+**Trade-offs.** The owner reads more lists that are not word-for-word `AGENTS.md`; the marker and the
+reason in the summary are what make that cheap. The worker runs the checks once more, at Context, which
+costs a few minutes and catches a broken command before the spec instead of after the review.
+
+Confirmation:
+
+- RULE: a worker list is frozen as passed, and the card marks commands the parser did not find.
+  CHECK: `checks.test.ts`, `spec-checks.test.ts`.
+- RULE: `propose_checks` runs nothing before the owner allows it; allow freezes `worker_proposed`, deny keeps
+  the list; a worker list is not refreshed from main. CHECK: `propose-checks.test.ts`.
+
+## Amendment 2026-12-22: a task that waits only for CI comes back by itself
+
+**What went wrong.** T-29 and T-30 had red CI that no commit could fix. Someone re-ran the job, it went green,
+and the tasks stayed where they were: the watcher read a pull request only in `PR Open`, a fix round told the
+worker "CI failed" without looking again, and the worker, which has no GitHub token, could not check.
+
+**Decision.**
+
+1. **The watcher may return a task to `PR Open`.** When a task leaves `PR Open` only because CI is red, the
+   engine journals `waits_on_ci {headSha}`. A task in `Fixing` or `Blocked` with no live run goes back when the
+   latest run of every check on that same commit is green (cause `ci_recovered`). A review comment in the same
+   round, an answer or message from the owner, or another commit cancels this.
+2. **The gate still holds.** The row is written only on the way out of `PR Open`, so the commit has already
+   passed the engine's checks and is already pushed. Nothing new reaches GitHub on this path. `OpenPr` remains
+   the only way to *open* or update a pull request.
+3. **A merged or closed pull request ends the task from `Fixing` and `Blocked` too**, when no run is live.
+4. **`pr_status`**, a read-only worker tool: state, head and the latest result of each check of the task's own
+   pull request. Check names are wrapped as untrusted content (ADR-0017). Research runs do not get it.
+5. **`propose_checks` works in `Verifying`**, where a command that could not start leaves the task.
+
+Confirmation:
+
+- RULE: only `open-pr.ts` and `handle-code-host-change.ts` move a task to `PR Open`. CHECK: `open-pr.test.ts`.
+- RULE: the return needs the same commit, all latest checks green, no live run and nothing new from the owner
+  or a reviewer. CHECK: `code-host.test.ts`, "a task that waits only for CI".
 
 ## More Information
 

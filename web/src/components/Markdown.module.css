@@ -1,5 +1,58 @@
 .markdown {
+  max-width: 72ch;
   overflow-wrap: anywhere;
+  line-height: var(--line-height-body);
+  letter-spacing: var(--letter-spacing-body);
+}
+
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown pre,
+.markdown blockquote,
+.markdown table {
+  margin-block: 0 var(--space-3);
+}
+
+.markdown li {
+  margin-block: var(--space-1);
+}
+
+.markdown li > ul,
+.markdown li > ol {
+  margin-block: var(--space-1) 0;
+}
+
+.markdown li > p {
+  margin-block: 0 var(--space-1);
+}
+
+/* Nothing in rendered markdown (agent text, artifacts, PR bodies) may outgrow its column. */
+.markdown img,
+.markdown video,
+.markdown iframe,
+.markdown svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-block: var(--space-3);
+  border: 1px solid var(--color-line-2);
+  border-radius: var(--radius-card);
+}
+
+.markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.markdown pre,
+.markdown code {
+  letter-spacing: 0;
+}
+
+.markdown pre {
+  max-width: 100%;
 }
 
 .markdown > :first-child {
@@ -13,31 +66,34 @@
 .markdown pre {
   padding: var(--space-3) var(--space-4);
   overflow-x: auto;
-  background: var(--color-bg);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  background: var(--surface-input);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
 }
 
 .markdown :not(pre) > code {
-  padding: 0.0625rem 0.375rem;
+  padding: 0 var(--space-1);
   color: var(--color-text);
-  background: var(--color-surface-muted);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  font-size: 0.85em;
+  background: var(--surface-chip);
+  border-radius: var(--space-1);
+  font-size: var(--font-size-xs);
+  line-height: 1;
+  vertical-align: baseline;
 }
 
 .markdown h1,
 .markdown h2,
 .markdown h3 {
+  margin-block: var(--space-5) var(--space-2);
   font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-tight);
   line-height: 1.3;
 }
 
 .markdown blockquote {
   margin-inline: 0;
   padding-inline-start: var(--space-3);
-  border-inline-start: 3px solid var(--color-accent);
+  border-inline-start: 3px solid var(--color-line-3);
   color: var(--color-text-muted);
 }
 
@@ -53,12 +109,12 @@
 .markdown th,
 .markdown td {
   padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-line);
   text-align: start;
 }
 
 .markdown th {
   color: var(--color-text-muted);
-  background: var(--color-surface-muted);
+  background: var(--surface-chip);
   font-weight: var(--font-weight-semibold);
 }

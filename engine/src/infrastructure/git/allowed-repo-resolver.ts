@@ -46,11 +46,19 @@ export function sameRepo(a: RepoRef, b: RepoRef): boolean {
  * is asked for.
  */
 export class AllowedRepoResolver {
+  /**
+   * `config` may be a getter so an edit of `jarvis.config.json` applies without a restart, like the
+   * rest of the config: the dispatcher tells the owner to edit `repos.allow` by hand.
+   */
   constructor(
-    private readonly config: RepoAllowlistConfig,
+    private readonly source: RepoAllowlistConfig | (() => RepoAllowlistConfig),
     private readonly account: GitHubAccountLookup,
     private readonly selfRepo: RepoRef | null,
   ) {}
+
+  private get config(): RepoAllowlistConfig {
+    return typeof this.source === 'function' ? this.source() : this.source;
+  }
 
   async resolve(ownerSlashName: string): Promise<RepoRef> {
     const ref = parseOwnerSlashName(ownerSlashName);

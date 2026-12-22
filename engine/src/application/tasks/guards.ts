@@ -1,4 +1,4 @@
-import { isTerminal, type Message, type Task } from '../../domain/index.js';
+import { acceptsFollowUp, type Message, type Task } from '../../domain/index.js';
 import { ForbiddenError, NotFoundError } from '../errors.js';
 import type { Repositories } from '../ports/unit-of-work.js';
 import type { RunIdentity } from '../run-identity.js';
@@ -26,7 +26,7 @@ export async function loadWorkerTask(tx: Repositories, identity: RunIdentity): P
     throw new ForbiddenError('this tool is only available to a worker run of a task');
   }
   const task = await loadTask(tx, identity.taskId);
-  if (isTerminal(task.stage)) {
+  if (!acceptsFollowUp(task)) {
     throw new ForbiddenError(
       `task ${task.id} is ${task.stage}; its worker can no longer change it`,
     );

@@ -9,6 +9,8 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   /** Styles the confirm button as destructive (cancel task, stop run). */
   destructive?: boolean;
+  /** Why the last attempt failed; the dialog stays open so the owner can read it. */
+  error?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -24,6 +26,7 @@ function OpenDialog({
   confirmLabel,
   cancelLabel = 'Cancel',
   destructive = false,
+  error,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -59,6 +62,11 @@ function OpenDialog({
       {description ? (
         <p id={descriptionId} className={styles.description}>
           {description}
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className={styles.error}>
+          {error}
         </p>
       ) : null}
       <div className={styles.actions}>

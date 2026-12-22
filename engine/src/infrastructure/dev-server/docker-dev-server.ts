@@ -2,8 +2,10 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
+import { homedir, platform, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PLAYWRIGHT_BROWSER_VERSION, PLAYWRIGHT_CHROMIUM_REVISION } from '../claude/run-files.js';
 import {
   resolvePlanEnv,
   UI_CONTAINER_LIMITS,
@@ -92,6 +94,11 @@ export interface DockerDevServerOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly docker?: DockerExec;
   readonly fetch?: typeof fetch;
+  /**
+   * Why the browser of the UI check cannot start, or null. Without it the app comes up and the
+   * `ui-tester` then finds no browser, after the worker has spent its attempts.
+   */
+  readonly browserMissing?: () => string | null;
   /** Whether nothing listens on this loopback port of the host. */
   readonly portFree?: (port: number) => Promise<boolean>;
   readonly pollMs?: number;
@@ -105,6 +112,48 @@ interface Running {
   revealed: Readonly<Record<string, string>>;
   expiresAtMs: number;
   timer: NodeJS.Timeout | undefined;
+}
+
+/**
+ * The arguments of an image service's `command`, split like a shell would split words (single and
+ * double quotes group, a backslash escapes in double quotes and outside quotes) but without running
+ * a shell: the image's ENTRYPOINT still starts and receives them, as with compose.
+ */
+export function splitCommandArgs(command: string): string[] {
+  const args: string[] = [];
+  let current = '';
+  let started = false;
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < command.length; i++) {
+    const char = command[i] as string;
+    if (quote === "'") {
+      if (char === "'") quote = null;
+      else current += char;
+    } else if (quote === '"') {
+      if (char === '"') quote = null;
+      else if (
+        char === '\\' &&
+        i + 1 < command.length &&
+        '"\\$`'.includes(command[i + 1] as string)
+      ) {
+        current += command[++i];
+      } else current += char;
+    } else if (char === "'" || char === '"') {
+      quote = char;
+      started = true;
+    } else if (char === '\\' && i + 1 < command.length) {
+      current += command[++i];
+      started = true;
+    } else if (/\s/.test(char)) {
+      if (started || current !== '') args.push(current);
+      current = '';
+      started = false;
+    } else {
+      current += char;
+    }
+  }
+  if (started || current !== '') args.push(current);
+  return args;
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -252,6 +301,8 @@ export class DockerDevServer implements DevServerManager {
   ): Promise<DevServerResult> {
     const ui = this.options.ui();
     if (!ui.enabled) return refuse('disabled', 'ui.enabled is false in jarvis.config.json.');
+    const noBrowser = this.options.browserMissing?.() ?? null;
+    if (noBrowser !== null) return refuse('disabled', noBrowser);
 
     const planKey = JSON.stringify(plan);
     const live = this.running;
@@ -416,7 +467,7 @@ export class DockerDevServer implements DevServerManager {
             '--network-alias',
             service.name,
             service.image,
-            ...(service.command === undefined ? [] : ['sh', '-c', service.command]),
+            ...(service.command === undefined ? [] : splitCommandArgs(service.command)),
           ],
           QUICK_MS * 2,
         );
@@ -682,3 +733,21 @@ export class DockerDevServer implements DevServerManager {
 }
 
 const publishedPorts = (plan: EnvironmentPlan): number[] => [plan.app.port, ...plan.extraPorts];
+
+/**
+ * The pinned Playwright MCP launches one chromium build and no other (docker/runtime/Dockerfile). This
+ * looks for that build where Playwright keeps its browsers and says how to install it when it is absent.
+ */
+export function uiBrowserMissing(
+  env: Readonly<Record<string, string | undefined>>,
+  exists: (path: string) => boolean = existsSync,
+): string | null {
+  const cache = platform() === 'darwin' ? 'Library/Caches/ms-playwright' : '.cache/ms-playwright';
+  const root = env['PLAYWRIGHT_BROWSERS_PATH'] || join(homedir(), cache);
+  const found = ['chromium_headless_shell', 'chromium'].some((name) =>
+    exists(join(root, `${name}-${PLAYWRIGHT_CHROMIUM_REVISION}`)),
+  );
+  return found
+    ? null
+    : `The browser of the UI check is not installed on the engine's machine (chromium ${PLAYWRIGHT_CHROMIUM_REVISION} in ${root}). The owner installs it with: npx playwright@${PLAYWRIGHT_BROWSER_VERSION} install chromium`;
+}

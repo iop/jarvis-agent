@@ -21,6 +21,11 @@ const validInputs: Record<ToolName, Record<string, unknown>> = {
   report_stage: { stage: 'Reviewing' },
   ask_owner: { question: 'Which one?', options: ['a', 'b'] },
   submit_spec_for_approval: { summary: 'spec ready' },
+  pr_status: {},
+  propose_checks: {
+    commands: ['cd server && npm test'],
+    reason: 'npm test at the root has no package.json',
+  },
   open_pr: { title: 'Add page', body: '## What\nA page.' },
   report_checks: { passed: true, summary: 'all green' },
   report_pr: { number: 3, url: 'https://github.com/o/r/pull/3' },
@@ -34,6 +39,8 @@ const validInputs: Record<ToolName, Record<string, unknown>> = {
   confirm_insight: { id: 'm7' },
   contradict_insight: { id: 'm7', reason: 'lib/date.ts no longer exports formatDate' },
   remember_owner: { fact: 'Keep specs under one page.', quote: 'keep specs under one page' },
+  task_stats: { task: 'T-29', section: 'runs' },
+  period_stats: { from: '2026-12-01', to: '2026-12-21T00:00:00Z', kind: 'build', top: 5 },
   approve: { tool_name: 'Bash', input: { command: 'ls' } },
 };
 
@@ -122,6 +129,14 @@ describe('create_task (ADR-0018)', () => {
 
   it('accepts a plain build task with neither field', () => {
     expect(toolInputSchemas.create_task.safeParse(base).success).toBe(true);
+  });
+
+  it('accepts a research task with or without a repo (RT-1, RT-8)', () => {
+    for (const extra of [{}, { repo: 'o/r' }]) {
+      expect(
+        toolInputSchemas.create_task.safeParse({ ...base, kind: 'research', ...extra }).success,
+      ).toBe(true);
+    }
   });
 
   it('rejects an unknown kind', () => {
@@ -274,5 +289,29 @@ describe('open_pr and checks (ADR-0022)', () => {
     expect(report_stage.safeParse({ stage: 'Verifying' }).success).toBe(false);
     expect(report_stage.safeParse({ stage: 'PR Open' }).success).toBe(false);
     expect(report_stage.safeParse({ stage: 'Reviewing' }).success).toBe(true);
+  });
+});
+
+describe('run statistics tools (ADR-0034)', () => {
+  const { task_stats, period_stats } = toolInputSchemas;
+
+  it('belong to the worker only', () => {
+    expect(toolsByRole.worker).toEqual(expect.arrayContaining(['task_stats', 'period_stats']));
+    expect(toolsByRole.dispatcher).not.toContain('task_stats');
+    expect(toolsByRole.dispatcher).not.toContain('period_stats');
+  });
+
+  it('task_stats takes a task id and one of the four sections', () => {
+    expect(task_stats.safeParse({ task: 'T-29' }).success).toBe(true);
+    expect(task_stats.safeParse({ task: 'T-29', section: 'timeline' }).success).toBe(false);
+    expect(task_stats.safeParse({ task: '29' }).success).toBe(false);
+  });
+
+  it('period_stats bounds top and accepts dates or date-times', () => {
+    expect(period_stats.safeParse({}).success).toBe(true);
+    expect(period_stats.safeParse({ from: '2026-12-01T00:00:00+02:00' }).success).toBe(true);
+    expect(period_stats.safeParse({ from: 'yesterday' }).success).toBe(false);
+    expect(period_stats.safeParse({ top: 0 }).success).toBe(false);
+    expect(period_stats.safeParse({ top: 11 }).success).toBe(false);
   });
 });

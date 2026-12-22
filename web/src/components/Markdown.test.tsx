@@ -47,6 +47,13 @@ describe('Markdown', () => {
     expect(screen.getByText('plain')).toBeInTheDocument();
   });
 
+  it('names each task-list checkbox by its own item text', () => {
+    render(<Markdown>{'- [x] done **thing**\n  - [ ] nested step\n\n- [ ] loose item'}</Markdown>);
+    expect(screen.getByRole('checkbox', { name: 'done thing' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'nested step' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'loose item' })).not.toBeChecked();
+  });
+
   it('renders tables', () => {
     render(<Markdown>{'| Step | Status |\n| --- | --- |\n| Build | ok |'}</Markdown>);
     expect(screen.getByRole('table')).toBeInTheDocument();

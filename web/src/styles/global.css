@@ -10,6 +10,11 @@ body,
   height: 100%;
 }
 
+/* MB-4: the dynamic viewport, so the composer stays above the browser bars and the keyboard. */
+#root {
+  height: 100dvh;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
   scrollbar-color: var(--color-scrollbar) transparent;
@@ -17,18 +22,12 @@ html {
 
 body {
   margin: 0;
-  /* Soft ambient light behind the glass: three slow, low-alpha pools of colour. */
-  background:
-    radial-gradient(42vw 46vh at 8% 4%, var(--color-ambient-1), transparent 72%),
-    radial-gradient(38vw 44vh at 92% 22%, var(--color-ambient-3), transparent 72%),
-    radial-gradient(46vw 40vh at 48% 96%, var(--color-ambient-2), transparent 72%),
-    radial-gradient(30vw 30vh at 60% 45%, var(--color-glow-soft), transparent 75%), var(--color-bg);
-  background-attachment: fixed;
+  background: var(--color-page);
   color: var(--color-text);
   font-family: var(--font-sans);
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-sm);
   font-feature-settings: 'cv11', 'ss01';
-  line-height: var(--line-height);
+  line-height: 1.45;
   letter-spacing: var(--letter-spacing-tight);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -49,14 +48,14 @@ h1 {
 }
 
 a {
-  color: var(--color-accent);
-  text-decoration-color: var(--color-accent-subtle);
+  color: var(--color-text-1);
+  text-decoration-color: var(--color-line-3);
   text-underline-offset: 3px;
   transition: color var(--duration-fast) var(--ease-out);
 }
 
 a:hover {
-  color: var(--color-accent-hover);
+  color: var(--color-text-strong);
   text-decoration-color: currentcolor;
 }
 
@@ -80,8 +79,8 @@ textarea,
 select {
   font: inherit;
   letter-spacing: inherit;
-  color: var(--color-text);
-  background-color: var(--color-surface-muted);
+  color: var(--color-text-1);
+  background-color: var(--surface-input);
 }
 
 input::placeholder,
@@ -95,7 +94,7 @@ textarea::placeholder {
 }
 
 ::selection {
-  background: var(--color-selection);
+  background: var(--color-ring);
 }
 
 code,
@@ -154,5 +153,5 @@ table {
 /* Native controls on glass: menus and dialogs need an opaque base to stay legible. */
 select,
 option {
-  background-color: var(--color-surface-solid);
+  background-color: var(--surface-input);
 }

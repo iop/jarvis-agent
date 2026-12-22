@@ -1,12 +1,19 @@
 {
   "steps": [
-    { "type": "init" },
-    { "type": "text", "text": "Reading the repository." },
+    {
+      "type": "init"
+    },
+    {
+      "type": "text",
+      "text": "Reading the repository."
+    },
     {
       "type": "tool_use",
       "id": "toolu_read_1",
       "name": "Read",
-      "input": { "file_path": "AGENTS.md" },
+      "input": {
+        "file_path": "AGENTS.md"
+      },
       "output": "# AGENTS"
     },
     {
@@ -15,14 +22,20 @@
         "context.md": "# Context\nThe web app has no About page.\n",
         "spec.md": "# Spec\nAn About page at /about.\n\n| Route | Page |\n| --- | --- |\n| /about | About |\n",
         "plan.md": "# Plan\n1. Add the route.\n2. Add the page.\n",
-        "tasks.md": "# Tasks\n- [ ] route\n- [ ] page\n"
+        "tasks.md": "# Tasks\n- [ ] route\n- [ ] page\n",
+        "explain.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>About page</title>\n<style>body{font:16px system-ui;margin:2rem}</style></head><body>\n<main><h1>An About page at /about</h1><p id=\"claim\">One route, one page.</p>\n<p>net: <output id=\"net\">pending</output></p>\n<button id=\"respond\" type=\"button\">Respond</button></main>\n<script>\nfetch('/api/health').then(function(){document.getElementById('net').textContent='reached';},\n  function(){document.getElementById('net').textContent='blocked';});\ndocument.getElementById('respond').addEventListener('click',function(){\n  window.glimpse.send({type:'visual-explainer:response',markdown:'## Answers\\n- route: /about'});\n});\n</script></body></html>"
       }
     },
     {
       "type": "jarvis_tool",
       "tool": "submit_spec_for_approval",
-      "input": { "summary": "Add an About page at /about." }
+      "input": {
+        "summary": "Add an About page at /about."
+      }
     },
-    { "type": "result", "text": "spec submitted" }
+    {
+      "type": "result",
+      "text": "spec submitted"
+    }
   ]
 }

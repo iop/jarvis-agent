@@ -69,6 +69,32 @@ describe('StartRun: a CI fix round (ADR-0022)', () => {
     expect(file).toContain('THE ERROR');
   });
 
+  it.each([
+    ['success', 'CI passes on abcdef1 now'],
+    [null, 'CI is running again on abcdef1'],
+  ] as const)('does not hand over an old failure when CI is now %s', async (conclusion, notice) => {
+    const a = app();
+    const taskId = await fixingTask(a);
+    await journal(a, taskId, 'ci_fix_round', { headSha: HEAD });
+    const run = { name: 'test', url: 'https://ci.example/test', status: 'completed' as const };
+    a.codeHost.set(7, {
+      headSha: HEAD,
+      reviews: [],
+      comments: [],
+      checks: [
+        { ...run, id: 1, conclusion: 'failure' },
+        conclusion === null
+          ? { ...run, id: 2, status: 'in_progress', conclusion }
+          : { ...run, id: 2, conclusion },
+      ],
+    });
+
+    await a.scheduler.requestWorkerRun(taskId);
+
+    expect(firstMessage(a, taskId)).toContain(notice);
+    expect(a.codeHost.failedLogCalls).toEqual([]);
+  });
+
   it('fetches nothing for a review-only round', async () => {
     const a = app();
     const taskId = await fixingTask(a);

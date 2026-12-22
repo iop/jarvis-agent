@@ -3,18 +3,22 @@
 The Claude Code plugin that defines who Jarvis is and how it works (ADR-0009). It contains no personal data:
 `USER.md` lives only in `~/.jarvis` and is never committed.
 
-| Path                         | Purpose                                                                                   |
-| ---------------------------- | ----------------------------------------------------------------------------------------- |
-| `.claude-plugin/plugin.json` | Plugin manifest (`jarvis`)                                                                |
-| `SOUL.md`                    | Role, principles and style, shared by both roles                                          |
-| `USER.example.md`            | Template of owner preferences; copy to `~/.jarvis/USER.md`                                |
-| `prompts/dispatcher.md`      | Dispatcher role: understands messages, manages tasks, replies. No code                    |
-| `prompts/worker.md`          | Worker role: the SDD loop from context to draft PR and fix rounds                         |
-| `agents/`                    | Subagents of the worker: `context-researcher`, `plan-verifier`, `implementer`, `reviewer` |
-| `skills/sdd-flow/`           | Artifact contract for `context.md`, `spec.md`, `plan.md`, `tasks.md`, `result.md`         |
-| `skills/memory-review/`      | How the dispatcher reviews and tidies `## Learned` when the owner asks (ADR-0021)         |
-| `templates/`                 | Starting points for the five artifacts                                                    |
-| `settings/worker.json`       | Base permission rules for worker runs                                                     |
+| Path                         | Purpose                                                                                                         |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `.claude-plugin/plugin.json` | Plugin manifest (`jarvis`)                                                                                      |
+| `SOUL.md`                    | Role, principles and style, shared by both roles                                                                |
+| `USER.example.md`            | Template of owner preferences; copy to `~/.jarvis/USER.md`                                                      |
+| `prompts/dispatcher.md`      | Dispatcher role: understands messages, manages tasks, replies. No code                                          |
+| `prompts/worker.md`          | Worker role: the main session of a task, from context to draft PR and fix rounds (ADR-0030)                     |
+| `agents/`                    | Subagents of the worker: `context-researcher`, `implementer` (one per lane), `reviewer` (the gate), `ui-tester` |
+| `skills/sdd-flow/`           | Artifact contract: `context.md`, `spec.md`, `plan.md`, `tasks.md`, `decisions.md`, `review.md`, `result.md`     |
+| `skills/run-plan/`           | How the worker executes a plan: modes, lanes, hand-offs, the review gate (ADR-0030)                             |
+| `skills/review-rules/`       | What the reviewer checks, severities Must / Should / Consider, report format                                    |
+| `scripts/`                   | `brief.sh` (an implementer's brief from the plan) and `check-owned-paths.sh`                                    |
+| `skills/memory-review/`      | How the dispatcher reviews and tidies `## Learned` when the owner asks (ADR-0021)                               |
+| `skills/visual-explainer/`   | Vendored (MIT): the worker draws the spec and plan as a page with diagrams (ADR-0033)                           |
+| `templates/`                 | Starting points for the task artifacts                                                                          |
+| `settings/worker.json`       | Base permission rules for worker runs; `subagentPromptCacheTtl: 1h` (ADR-0030)                                  |
 
 ## How the engine loads it
 

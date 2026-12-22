@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="780" viewBox="0 0 1280 780" role="img" aria-labelledby="t d">
+  <title id="t">How Jarvis works</title>
+  <desc id="d">You talk to the web app. The engine, a Node process with no model inside, owns all state in Postgres. It spawns claude -p as the dispatcher and the worker on your subscription; they change state only through the engine's MCP tools. The worker reads Notion and Google Docs read-only. The engine runs the checks, pushes and opens the draft PR on GitHub, and its watcher polls CI and reviews.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07081a"/>
+      <stop offset="1" stop-color="#0d0f2b"/>
+    </linearGradient>
+    <radialGradient id="g1" cx="0.35" cy="0.25" r="0.6">
+      <stop offset="0" stop-color="#6366f1" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#6366f1" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g2" cx="0.72" cy="0.45" r="0.4">
+      <stop offset="0" stop-color="#d97757" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#d97757" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a5b4fc"/>
+      <stop offset="1" stop-color="#6366f1"/>
+    </linearGradient>
+    <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#a5b4fc"/>
+    </marker>
+    <marker id="ac" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#f0a487"/>
+    </marker>
+  </defs>
+
+  <rect width="1280" height="780" rx="20" fill="url(#bg)"/>
+  <rect width="1280" height="780" rx="20" fill="url(#g1)"/>
+  <rect width="1280" height="780" rx="20" fill="url(#g2)"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+    <!-- header -->
+    <circle cx="58" cy="52" r="14" fill="none" stroke="url(#mark)" stroke-width="3.5"/>
+    <circle cx="58" cy="52" r="5.5" fill="#a5b4fc"/>
+    <text x="84" y="61" font-size="26" font-weight="700" fill="#f5f5ff" letter-spacing="-0.5">How Jarvis works</text>
+    <text x="40" y="96" font-size="15" fill="#9a9ccf">The engine owns all state and every action with side effects. Claude only thinks, and acts only through the engine's tools.</text>
+
+    <!-- host boundary -->
+    <rect x="190" y="124" width="830" height="616" rx="18" fill="#ffffff" fill-opacity="0.02" stroke="#c7d2fe" stroke-opacity="0.25" stroke-dasharray="6 6"/>
+    <text x="210" y="150" font-size="13" font-weight="600" fill="#9a9ccf" letter-spacing="0.5">YOUR LAPTOP OR VPS</text>
+    <text x="210" y="168" font-size="12" fill="#6f72a8">loopback only · remote access via Tailscale</text>
+
+    <!-- owner -->
+    <circle cx="95" cy="250" r="34" fill="#6366f1" fill-opacity="0.18" stroke="#a5b4fc" stroke-opacity="0.6"/>
+    <circle cx="95" cy="240" r="10" fill="#c7d2fe"/>
+    <path d="M75,268 a20,16 0 0 1 40,0" fill="#c7d2fe"/>
+    <text x="95" y="308" font-size="15" font-weight="600" fill="#e0e7ff" text-anchor="middle">You</text>
+    <text x="95" y="327" font-size="12" fill="#9a9ccf" text-anchor="middle">approve · merge</text>
+
+    <!-- web app -->
+    <rect x="220" y="196" width="130" height="108" rx="14" fill="#ffffff" fill-opacity="0.06" stroke="#c7d2fe" stroke-opacity="0.25"/>
+    <text x="285" y="228" font-size="16" font-weight="600" fill="#e0e7ff" text-anchor="middle">Web app</text>
+    <text x="285" y="252" font-size="12" fill="#9a9ccf" text-anchor="middle">chat + admin</text>
+    <text x="285" y="270" font-size="12" fill="#9a9ccf" text-anchor="middle">desktop · phone</text>
+    <text x="285" y="288" font-size="11" fill="#6f72a8" text-anchor="middle">React · Vite</text>
+
+    <!-- engine panel -->
+    <rect x="410" y="190" width="270" height="350" rx="16" fill="#6366f1" fill-opacity="0.10" stroke="#818cf8" stroke-opacity="0.55"/>
+    <text x="430" y="218" font-size="16" font-weight="700" fill="#f5f5ff">Engine</text>
+    <text x="430" y="237" font-size="12" fill="#9a9ccf">Node · Fastify · no model inside</text>
+    <g fill="#ffffff" fill-opacity="0.06" stroke="#c7d2fe" stroke-opacity="0.22">
+      <rect x="430" y="254" width="230" height="52" rx="10"/>
+      <rect x="430" y="320" width="230" height="64" rx="10"/>
+      <rect x="430" y="398" width="230" height="52" rx="10"/>
+      <rect x="430" y="464" width="230" height="56" rx="10"/>
+    </g>
+    <g font-size="14" font-weight="600" fill="#e0e7ff">
+      <text x="446" y="277">HTTP API + SSE</text>
+      <text x="446" y="343">Stage machine</text>
+      <text x="446" y="421">Jarvis MCP server</text>
+      <text x="446" y="488">Watcher</text>
+    </g>
+    <g font-size="11.5" fill="#9a9ccf">
+      <text x="446" y="295">live runs, threads, tasks</text>
+      <text x="446" y="361">scheduler · limits · checks</text>
+      <text x="446" y="376">push · draft PR</text>
+      <text x="446" y="439">the only way to change state</text>
+      <text x="446" y="506">polls CI and review comments</text>
+    </g>
+
+    <!-- claude panel -->
+    <rect x="720" y="190" width="280" height="350" rx="16" fill="#d97757" fill-opacity="0.09" stroke="#f0a487" stroke-opacity="0.5"/>
+    <text x="740" y="218" font-size="16" font-weight="700" fill="#f5f5ff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">claude -p</text>
+    <text x="740" y="237" font-size="12" fill="#d9b3a5">official CLI · your subscription · no API key</text>
+    <g fill="#ffffff" fill-opacity="0.06" stroke="#f0a487" stroke-opacity="0.3">
+      <rect x="740" y="254" width="240" height="60" rx="10"/>
+      <rect x="740" y="328" width="240" height="192" rx="10"/>
+    </g>
+    <text x="756" y="278" font-size="14" font-weight="600" fill="#fde7dd">Dispatcher</text>
+    <text x="756" y="298" font-size="11.5" fill="#d9b3a5">one session per thread · routes the ask</text>
+    <text x="756" y="352" font-size="14" font-weight="600" fill="#fde7dd">Worker</text>
+    <text x="756" y="372" font-size="11.5" fill="#d9b3a5">one task · own git worktree · jarvis/T-n</text>
+    <text x="756" y="398" font-size="10.5" font-weight="600" fill="#b98a7a" letter-spacing="0.6">SUBAGENTS</text>
+    <g fill="#d97757" fill-opacity="0.16" stroke="#f0a487" stroke-opacity="0.35">
+      <rect x="756" y="408" width="104" height="28" rx="14"/>
+      <rect x="866" y="408" width="98" height="28" rx="14"/>
+      <rect x="756" y="444" width="104" height="28" rx="14"/>
+      <rect x="866" y="444" width="98" height="28" rx="14"/>
+    </g>
+    <g font-size="12" fill="#fde7dd" text-anchor="middle">
+      <text x="808" y="426">implementer</text>
+      <text x="915" y="426">reviewer</text>
+      <text x="808" y="462">researcher</text>
+      <text x="915" y="462">ui-tester</text>
+    </g>
+    <text x="756" y="500" font-size="11.5" fill="#d9b3a5">spec → plan → code, lanes for big plans</text>
+
+    <!-- postgres -->
+    <g fill="#ffffff" fill-opacity="0.06" stroke="#c7d2fe" stroke-opacity="0.3">
+      <path d="M465,636 v56 a80,12 0 0 0 160,0 v-56"/>
+      <ellipse cx="545" cy="636" rx="80" ry="12"/>
+    </g>
+    <text x="545" y="676" font-size="14" font-weight="600" fill="#e0e7ff" text-anchor="middle">Postgres</text>
+    <text x="545" y="694" font-size="11.5" fill="#9a9ccf" text-anchor="middle">state + append-only journal</text>
+
+    <!-- artifacts -->
+    <rect x="720" y="624" width="280" height="88" rx="14" fill="#ffffff" fill-opacity="0.05" stroke="#c7d2fe" stroke-opacity="0.22"/>
+    <text x="740" y="650" font-size="14" font-weight="600" fill="#e0e7ff">Task artifacts</text>
+    <text x="740" y="672" font-size="11.5" fill="#9a9ccf" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">context · spec · plan · tasks</text>
+    <text x="740" y="690" font-size="11.5" fill="#9a9ccf" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">decisions · review · result .md</text>
+
+    <!-- external: docs -->
+    <rect x="1056" y="260" width="190" height="96" rx="14" fill="#ffffff" fill-opacity="0.05" stroke="#c7d2fe" stroke-opacity="0.22"/>
+    <text x="1074" y="290" font-size="15" font-weight="600" fill="#e0e7ff">Your docs</text>
+    <text x="1074" y="312" font-size="12" fill="#9a9ccf">Notion · Google Docs</text>
+    <text x="1074" y="330" font-size="12" fill="#9a9ccf">Google Drive</text>
+
+    <!-- external: github -->
+    <rect x="1056" y="540" width="190" height="104" rx="14" fill="#ffffff" fill-opacity="0.05" stroke="#c7d2fe" stroke-opacity="0.22"/>
+    <text x="1074" y="570" font-size="15" font-weight="600" fill="#e0e7ff">GitHub</text>
+    <text x="1074" y="592" font-size="12" fill="#9a9ccf">draft PRs from a bot account</text>
+    <text x="1074" y="610" font-size="12" fill="#9a9ccf">CI · review comments</text>
+    <text x="1074" y="628" font-size="12" fill="#9a9ccf">you merge</text>
+
+    <!-- arrows -->
+    <g fill="none" stroke="#a5b4fc" stroke-width="1.6" stroke-opacity="0.85">
+      <path d="M131,250 H218" marker-start="url(#a)" marker-end="url(#a)"/>
+      <path d="M352,280 H428" marker-start="url(#a)" marker-end="url(#a)"/>
+      <path d="M660,352 H738" marker-end="url(#ac)" stroke="#f0a487"/>
+      <path d="M545,542 V622" marker-end="url(#a)"/>
+      <path d="M660,540 V566 H1054" marker-end="url(#a)"/>
+      <path d="M1054,600 H640 V522" marker-end="url(#a)" stroke-dasharray="5 4"/>
+      <path d="M740,430 C708,430 700,424 662,424" marker-end="url(#ac)" stroke="#f0a487"/>
+      <path d="M980,350 C1020,350 1018,308 1054,308" marker-end="url(#a)" stroke-dasharray="5 4"/>
+    </g>
+    <g font-size="11.5" font-weight="600">
+      <text x="391" y="270" fill="#c7d2fe" text-anchor="middle">HTTP · SSE</text>
+      <text x="699" y="344" fill="#f0a487" text-anchor="middle">spawns</text>
+      <text x="699" y="452" fill="#f0a487" text-anchor="middle">tools</text>
+      <text x="1028" y="376" fill="#c7d2fe" text-anchor="middle">read-only</text>
+      <text x="1036" y="560" fill="#c7d2fe" text-anchor="end">checks · push · draft PR</text>
+      <text x="1036" y="618" fill="#c7d2fe" text-anchor="end">polls CI · reviews</text>
+    </g>
+
+    <!-- footer -->
+    <text x="40" y="764" font-size="12.5" fill="#6f72a8">The model holds no keys: no GitHub token, no database access. Red checks never reach a PR. Secrets live in Infisical.</text>
+  </g>
+</svg>

@@ -2,19 +2,18 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: 0.0625rem var(--space-2);
-  border: 1px solid currentcolor;
+  padding: 0 var(--space-2);
   border-radius: var(--radius-pill);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   letter-spacing: 0.01em;
-  line-height: 1.5;
+  line-height: 1.6;
   white-space: nowrap;
 }
 
-/* Terminal stages get a solid border-style change on top of their symbol and word. */
+/* A soft tinted pill: the tint and the text colour carry the status, the glyph and the word back them up. */
 .terminal {
-  border-width: 2px;
+  font-weight: var(--font-weight-semibold);
 }
 
 .symbol {
@@ -69,7 +68,6 @@
 .blocked {
   color: var(--stage-blocked);
   background: var(--stage-blocked-bg);
-  border-style: dashed;
 }
 
 .failed {
@@ -80,7 +78,6 @@
 .cancelled {
   color: var(--stage-cancelled);
   background: var(--stage-cancelled-bg);
-  text-decoration: line-through;
 }
 
 /* PR Open while the worker answers the owner: the PR-open colours, its own symbol and word. */

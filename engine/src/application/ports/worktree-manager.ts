@@ -21,6 +21,16 @@ export interface WorktreeManager {
     prNumber: number,
   ): Promise<Worktree>;
   /**
+   * docs/specs/research-tasks.md: where a `research` worker stands. With a repo, a detached worktree
+   * on the repo's base branch — no branch is created, so nothing under `jarvis/` exists and nothing
+   * the worker could commit has a name to be pushed under. Without one, an empty directory that is
+   * no repository at all. `branch` is the base branch name, or `''` without a repo. Idempotent.
+   */
+  createForResearch(
+    taskId: string,
+    targetRepo: { owner: string; name: string } | null,
+  ): Promise<Worktree>;
+  /**
    * ADR-0021: does `relativePath` name a file inside the worktree at `worktreePath`? A path that
    * climbs out of the worktree is never a file of it.
    */

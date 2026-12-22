@@ -2,8 +2,8 @@
 
 Where Jarvis stands, what is done, what is next. Updated as work lands — see the rules at the bottom.
 
-**Last updated:** 2026-11-11 · **Branch:** `main` ·
-**uncommitted:** the ui_check hardening below (config gate, disarmed worker, precomputed diff, ADR-0019 rewrite)
+**Last updated:** 2026-12-22 · **Branch:** `main` ·
+**uncommitted:** nothing
 
 Registers this file deliberately does not duplicate:
 [`docs/plans/server-readiness-open-questions.md`](docs/plans/server-readiness-open-questions.md) (findings,
@@ -20,6 +20,56 @@ and is half-provisioned, and the laptop sleeps mid-task, so the always-on run is
 
 ## Done
 
+- **Tasks that got stuck** (2026-12-22, branch `fix/stuck-tasks`, ADR-0022 amendment): the causes found in the
+  server's journal are fixed; the list is in `CHANGELOG.md`. Pushes to the owner through ntfy are in too
+  (ADR-0035); `NTFY_URL` still has to be set. Deployed.
+- **Cost audit of the server's runs** (2026-12-20, #34–#36, deployed `d0c1167`): 27 short runs on cold sessions
+  were 23% of worker cost, all from engine behaviour. Fixed: a restart no longer wakes a worker that had ended
+  its turn; a merged or closed PR ends its task; a permission wait is not worker time. Also: the spec page fits
+  a phone, no closing text after a card, the worker prompt is split by task kind, plan-based usage meter (#31).
+  `taskTimeoutMinutes` on the server is 180. **Not done:** a check that the UI-check browser is installed;
+  Sonnet against Opus for implementation on real tasks; an owner message to a long-idle task still pays a
+  full context write.
+- **Chat attachments** (2026-12-06, branch `feat/chat-image-attachments`, ADR-0032, `docs/specs/chat-attachments.md`, plan
+  `docs/plans/2026-12-06-chat-image-attachments.md`): the owner pastes, drops or picks images and PDF files; the
+  engine stores them in `~/.jarvis/attachments`, the dispatcher and worker read them by path, and they are deleted
+  when the task ends (no backups, by choice). Unit, HTTP and component tests pass; the Playwright spec
+  `web/e2e/07-attachments.spec.ts` passes (the 4 failures in `06-graphite` are the same on `main`). Not deployed. Do by hand after the deploy: a screenshot from the laptop, a photo from the phone, a task
+  started with a screenshot.
+- **The worker chooses the check commands** (2026-12-02, ADR-0022 amendment): the AGENTS.md parser read
+  "`npm test` in `client/` or `server/`" as a root `npm test`, so T-14 finished its work and could not open
+  its PR. Now the worker works the commands out in Context, runs each once on the base and passes them as
+  `checkCommands`; the card marks commands not found in AGENTS.md; `propose_checks` corrects an approved list
+  through a permission card. The generic `approve` route refuses forged `jarvis:*` requests. Deployed
+  `bb6a356`; T-14 raised the first real `propose_checks` card.
+- **`repos.allow` reads the live config** (2026-12-02): a hand edit applied only after a restart. `9122a8f`.
+- **The engine stops within seconds** (2026-12-02): a pending permission long-poll held `server.close()`
+  open, so every redeploy waited 90 s and SIGKILLed the engine. `forceCloseConnections` plus a 15 s exit
+  deadline.
+- **Trial tasks on prod** (2026-12-02): a question answered without a task; research T-17 (lint, $0.62) and
+  ui_check T-15 ($1.16) took the short routes; build T-16 stopped in Context to ask (the footer line exists).
+  Found, not fixed: Overview "Waiting for you" disagrees with the sidebar; idle threads sit in the Working
+  group; the event log shows a research task's whole report; a ui_check answered in English to Ukrainian.
+
+- **Worker pipeline v2** (2026-12-02, ADR-0030): the worker is the main session — it writes spec and plan,
+  picks a mode (Quick / Small / Big), runs Big plans as lanes with one `implementer` per lane (code with its
+  tests, hand-off after 5–8 tasks or ~500k context, recreated fresh, brief from `agent/scripts/brief.sh`), and
+  passes one read-only Opus `reviewer` gate (Must / Should / Consider, at most 3 rounds). `plan-verifier`
+  removed; `decisions.md` and `review.md` added to the artifacts; `result.md` records the pipeline line. The
+  previous pipeline is `91c70bf`: compare a feature's cost on both before keeping this.
+- **Research tasks** (2026-12-02, `docs/specs/research-tasks.md`): reviews, audits and investigations run as
+  kind `research` — read-only worker, Intake → Researching → Done, a report with sources, no spec or PR.
+  Verified on the server (T-12).
+- **Graphite UI redesign** (2026-12-01, branch `feat/graphite-ui`, merged to `main`, not deployed; replaces the T-4 nav rail and thread list column below): spec
+  `docs/specs/web-ui-graphite.md` (GR-1…23), plan `docs/plans/graphite-redesign.md`. One framed window
+  with a resizable sidebar that is the navigation (threads grouped Waiting / Working / Settled), a calm
+  thread view with a status block, segment bar and `Worked for` folds, a task panel (facts, stages or
+  artifacts, runs, limits), dark and light themes from one token set, dot grid and aurora. `ThreadDto`
+  gains `repo` and `branch`. Built slice by slice with implementer, test-writer and verifier agents;
+  web unit tests 638 green, typecheck, build and lint clean. **Not yet run:** the Playwright e2e
+  (`web/e2e/06-graphite.spec.ts`: axe in both themes, breakpoints, reduced motion) needs Postgres and
+  runs first in CI. Deferred: attach in the composer, `Implementing 3/5`, exact `Worked for` folding
+  (needs a run id on messages), a `Permission` row label (needs the pending kind on `ThreadDto`).
 - **claude.ai connectors for runs** (2026-11-11, branch `feat/claude-ai-connectors`, ADR-0027, not yet
   deployed): `connectors.claudeAi` lists which of the owner's account connectors (`notion`, `slack`,
   `google_docs`, `google_drive`) dispatcher and worker runs may read. Such a run drops
@@ -38,6 +88,14 @@ and is half-provisioned, and the laptop sleeps mid-task, so the always-on run is
   now stores the model on the task (the named one, else `models.worker` when it is an alias), so the
   header selector shows a real model instead of `Default model`; tasks created earlier show
   `<configured> (default)`, and the selector stays, read-only, once the task is over.
+- **Deleting threads** (2026-12-03, branch `feat/delete-threads`, not yet deployed): `⋯` → `Delete thread`
+  removes a chat for good (THR-DEL-01, `DELETE /api/threads/:id`, `DeleteThread`). 409 while a task is not
+  terminal or a run is running; otherwise one transaction removes messages, tasks, sessions, runs, run events,
+  permission requests, watches and journal rows, then the artifact folders. Migration 0011 lets the
+  append-only journal triggers pass a delete inside that transaction. Branches, worktrees and PRs are left.
+  Single messages can be deleted too (THR-DEL-02, `DELETE /api/threads/:threadId/messages/:messageId`,
+  `DeleteMessage`): a trash button on every message and system line, a confirmation, 409 for an
+  unanswered card; a queued owner message is never delivered once deleted.
 - **Checks judged against main** (on branch feat/checks-judged-against-main, not yet deployed): the engine
   refreshes a task's frozen check list from the remote base's `AGENTS.md` unless its source is `worker`
   (`checks_fixed {source: 'base_refresh'}`); a red command is re-run on the merge base and, red on both, is
@@ -195,8 +253,8 @@ From a security review of the 2026-11-10/11 changes (three High, five Medium, th
   real worker composing a plan for a real repository; the integration tests (no test database
   password on the laptop).
 - **After the deploy, same day**: a worker's closing text is posted to the thread (it used to flash in
-  the live view and vanish); the daily budget is counted in tokens (`limits.dailyBudgetTokens`, all
-  token kinds together) because the CLI's dollar figure is a session total, not a run's — a run now
+  the live view and vanish); the daily budget is counted in tokens (`limits.dailyBudgetTokens`; cache
+  reads count at a tenth since 2026-12-03) because the CLI's dollar figure is a session total, not a run's — a run now
   records only what it added; three worker slots on the server (2 CPU / 3 GB: watch the memory).
 - **Autonomy with daily brakes**: PR comments are posted without a permission card by default
   (`ui.autoApproveComments`), bounded by `limits.maxPrCommentsPerDay` (100); pushes are bounded by
@@ -252,7 +310,9 @@ From a security review of the 2026-11-10/11 changes (three High, five Medium, th
    one, off by default. Owner rulings (2026-11-09): the report is always posted, the threshold only
    classifies proposals as significant/minor, and percentages are computed on tokens. Spec:
    `docs/specs/run-retrospective.md`; execution decided in ADR-0020 (a `retro` run role over an
-   engine-precomputed input file, no worker slot, one at a time).
+   engine-precomputed input file, no worker slot, one at a time). Since T-32 (ADR-0034) a research task
+   can already read the numbers itself with `task_stats` and `period_stats`; not recorded yet: why a run
+   started (start, resume, retry) and cost per stage inside one run.
 10. **Deliberate limit probes** once the happy path works: `max_turns`, the daily budget, a permission
     timeout, the stall warning, the task timeout, and killing the engine mid-run to exercise
     `ResumeAfterRestart`.
@@ -261,6 +321,42 @@ From a security review of the 2026-11-10/11 changes (three High, five Medium, th
     `docs/plans/watch-sources.md`), in that order.
 11. **Telemetry for real**: log `stopReason` on `run.finished`, enable `telemetry`, and verify the Claude Code
     metric names against an actual export instead of the documentation.
+12. **Show subagents and skills under each run in the task's right panel** _(owner request, 2026-12-02)_.
+    Today the Runs list shows only `Worker completed` / `Worker running`, so the owner cannot see that
+    `context-researcher`, `implementer` (one per lane), `reviewer` or `ui-tester` ran, nor which skills
+    (`sdd-flow`, `run-plan`, …) the worker loaded. The data is already recorded: run events hold each
+    `Agent` `tool_use` (`subagent_type`, `description`) with its matching `tool_result`, and each `Skill`
+    `tool_use` (`skill`) — seen live on T-19, e.g. `jarvis:implementer` "L0 contracts lane" 22:28:54 →
+    22:30:35. Wanted: nested rows under each run — subagent or skill, its description, start, duration,
+    and a live `running` → `done`/`failed` state over SSE — so it is clear who is working now and who
+    worked before. Derived from the stored events (no migration); the contract goes in `shared`. Cost per
+    subagent stays out of reach (Known gaps).
+13. **A worker that stops itself to stay within `maxBudgetUsdPerRun` is never resumed** _(owner request,
+    2026-12-02)_. On T-19 the worker twice ended its run on purpose at a lane boundary ("Stopped to stay
+    within per-run budget", ~$5 left of $10) expecting a fresh run to carry on — but a worker run starts
+    only on an event (owner message, card answer, CI, review), so the task sat in `Implementing` with
+    `working: false` and `waitingFor: —` until the owner wrote "continue". Nothing in
+    `agent/prompts/worker.md` describes this stop, and the UI does not show the task is waiting on anyone.
+    Wanted: a supported way to end a run and continue in a fresh one on the same session (a tool such as
+    `continue_in_new_run`, or the engine starting the next run when a worker run of an unfinished
+    `Implementing` task ends cleanly), bounded by the task timeout and the daily budget; until then
+    `waitingFor` must not read `—`. **Done in #13 and #14** (`limits.autoContinueRuns`); on 2026-12-03 the
+    remaining stops closed too: a run cut by the subscription rate limit continues by itself after the
+    window resets (up to 3 in a row), a run that crashed after its first minute is retried within
+    `autoContinueRuns` (default now 5), and a working stage with no run live or queued reads
+    `waitingFor: owner`. Still bounded by `taskTimeoutMinutes` (active worker time, default raised from 60 to 90
+    min on 2026-12-03). An owner message delivered while the worker waits on a subagent now reads
+    "Delivered, not yet read: the worker reads it after <subagent> finishes" (`activeRun.subagent`).
+14. **The daily token budget counts cache reads at full weight** _(owner request, 2026-12-02)_.
+    `RunRepository.tokensSince` sums `input + output + cacheWrite + cacheRead`, and `canStartRun` compares
+    that with `limits.dailyBudgetTokens`. Cache reads dominate a long task (T-19's first implementing run:
+    16.3M cache read vs 0.2M output on sonnet, ~97% hit rate), so one ~$20 task uses 40–50M of a 100M
+    "day" and the budget stops work long before real spend justifies it. Decide how the budget weighs
+    token kinds (e.g. cache reads at their price ratio, or a USD/plan-window budget instead) and make the
+    sidebar "today N / 100M" figure use the same measure.
+    **Done 2026-12-03**: cache reads count at a tenth (`CACHE_READ_BUDGET_WEIGHT` in
+    `engine/src/domain/limits.ts`), in the budget check and in every "today" figure; `ui.maxStartAttempts`
+    defaults to 5.
 
 ## Known gaps
 

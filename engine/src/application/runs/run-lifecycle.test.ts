@@ -41,6 +41,43 @@ describe('first message of a worker run ("Run context")', () => {
     expect(spec?.resumeSessionId).toBeUndefined();
   });
 
+  it('tells a research worker its kind, and gives it no branch (docs/specs/research-tasks.md)', async () => {
+    const a = app();
+
+    const { taskId } = await createTaskInNewThread(a, {
+      kind: 'research',
+      description: 'Audit the auth code.',
+    });
+
+    const spec = a.runner.forTask(taskId)?.spec;
+    expect(spec?.firstMessage).toContain('taskKind: research\n');
+    expect(spec?.firstMessage).toContain('branch: \n');
+    expect(spec).toMatchObject({
+      role: 'worker',
+      taskKind: 'research',
+      cwd: '/jarvis/worktrees/T-1',
+    });
+    expect(a.task(taskId).stage).toBe('Context');
+  });
+
+  it('runs a research follow-up after Done in the same task, which stays Done (RT-14)', async () => {
+    const a = app();
+    const { thread, taskId } = await createTaskInNewThread(a, { kind: 'research' });
+    const worker = a.identity.worker(a.task(taskId));
+    await a.reportStage.execute(worker, { stage: 'Done' });
+    await a.runner.forTask(taskId)?.succeed();
+    const before = a.runner.processes.length;
+
+    await a.sendToTask.execute(a.identity.dispatcher(thread.id), {
+      taskId,
+      message: 'and the session timeout?',
+    });
+
+    expect(a.runner.processes.length).toBe(before + 1);
+    expect(a.runner.forTask(taskId)?.spec.firstMessage).toContain('and the session timeout?');
+    expect(a.task(taskId).stage).toBe('Done');
+  });
+
   it('moves the task out of Intake with a journal event on its first run only', async () => {
     const a = app();
     const { taskId } = await createTaskInNewThread(a);
@@ -159,6 +196,103 @@ describe('sessions and events', () => {
     ]);
   });
 
+  /** A task whose first session `claude-abc` wrote the spec and ended its turn in Spec Review. */
+  async function specSubmitted() {
+    const a = app();
+    const { taskId } = await createTaskInNewThread(a);
+    const first = a.runner.forTask(taskId);
+    await first?.reportSession('claude-abc');
+    a.artifacts.write(taskId, 'spec.md', '# spec');
+    a.artifacts.write(taskId, 'plan.md', '# plan');
+    const { cardId } = await a.submitSpec.execute(a.identity.worker(a.task(taskId)), {
+      summary: 'Add /health',
+    });
+    await first?.succeed();
+    return { a, taskId, cardId };
+  }
+
+  it('builds an approved spec in a session of its own, told to read the artifacts (ADR-0030)', async () => {
+    const { a, taskId, cardId } = await specSubmitted();
+
+    await a.answerDecision.execute(cardId, { decision: 'approve' });
+
+    const build = a.runner.processes[1]?.spec;
+    expect(build?.resumeSessionId).toBeUndefined();
+    expect(build?.firstMessage).toContain('stage: Implementing');
+    expect(build?.firstMessage).toContain(
+      'notice: This is a new session of a task already under way',
+    );
+    expect(build?.firstMessage).toContain('## Task description');
+    expect(a.task(taskId).workerSessionId).toBe('s-2');
+    // The session that wrote the spec keeps its runs: the session page still shows them.
+    const runs = await a.uow.run((tx) => tx.runs.listByTask(taskId));
+    expect(runs.map((r) => r.sessionId)).toEqual(['s-1', 's-2']);
+  });
+
+  it('starts that session only after the old process ends, with what the owner wrote meanwhile', async () => {
+    const a = app();
+    const { taskId } = await createTaskInNewThread(a);
+    const first = a.runner.forTask(taskId);
+    await first?.reportSession('claude-abc');
+    a.artifacts.write(taskId, 'spec.md', '# spec');
+    a.artifacts.write(taskId, 'plan.md', '# plan');
+    const { cardId } = await a.submitSpec.execute(a.identity.worker(a.task(taskId)), {
+      summary: 'Add /health',
+    });
+
+    // The process that wrote the spec is still finishing its turn.
+    await a.answerDecision.execute(cardId, { decision: 'approve' });
+    await a.postOwnerMessage.execute({
+      threadId: a.task(taskId).threadId,
+      text: 'Use port 4000',
+    });
+    expect(first?.sent.join()).not.toContain('Use port 4000');
+    expect(a.runner.processes).toHaveLength(1);
+
+    await first?.succeed();
+
+    const build = a.runner.processes[1]?.spec;
+    expect(build?.resumeSessionId).toBeUndefined();
+    expect(build?.firstMessage).toContain('Use port 4000');
+    expect(a.runner.processes).toHaveLength(2);
+  });
+
+  it('keeps the session when the owner sends the spec back', async () => {
+    const { a, cardId } = await specSubmitted();
+
+    await a.answerDecision.execute(cardId, { decision: 'request_changes', comment: 'Shorter.' });
+
+    expect(a.runner.processes[1]?.spec.resumeSessionId).toBe('claude-abc');
+    expect(a.runner.processes[1]?.spec.firstMessage).not.toContain('new session');
+  });
+
+  it('answers a pull request that sat for over an hour in a new session, a recent one in the same', async () => {
+    const { a, taskId, cardId } = await specSubmitted();
+    await a.answerDecision.execute(cardId, { decision: 'approve' });
+    const build = a.runner.processes[1];
+    await build?.reportSession('claude-build');
+    await a.openPr.execute(a.identity.worker(a.task(taskId)), {
+      title: 'Add /health',
+      body: '## What',
+    });
+    expect(a.task(taskId).stage).toBe('PR Open');
+    await build?.succeed();
+
+    a.clock.advanceMinutes(30);
+    await a.scheduler.requestWorkerRun(taskId);
+    const warm = a.runner.processes[2];
+    expect(warm?.spec.resumeSessionId).toBe('claude-build');
+    await warm?.succeed();
+
+    a.clock.advanceMinutes(61);
+    await a.scheduler.requestWorkerRun(taskId);
+    const cold = a.runner.processes[3]?.spec;
+    expect(cold?.resumeSessionId).toBeUndefined();
+    expect(cold?.firstMessage).toContain('stage: PR Open');
+    expect(cold?.firstMessage).toContain('notice: This is a new session');
+    expect(a.task(taskId).workerSessionId).toBe('s-3');
+  });
+
   it('stores each event under the next seq and publishes it', async () => {
     const a = app();
     const { taskId } = await createTaskInNewThread(a);
@@ -240,6 +374,19 @@ describe('run exit', () => {
     expect(said).toEqual([{ taskId, text: 'PR #40 is ready.' }]);
   });
 
+  it('drops the closing text of a run that raised a question card, which already says it', async () => {
+    const a = app();
+    const { taskId, thread } = await createTaskInNewThread(a);
+    const task = await a.uow.run((tx) => tx.tasks.get(taskId));
+    await a.askOwner.execute(a.identity.worker(task!), { question: 'Kyiv time or local?' });
+
+    await a.runner
+      .forTask(taskId)
+      ?.exit({ ...result('success'), message: 'I asked about the time zone.' });
+
+    expect(a.messagesOf(thread.id).filter((m) => m.kind === 'jarvis')).toEqual([]);
+  });
+
   it('posts nothing for a turn that ended without text or without success', async () => {
     const a = app();
     const { taskId, thread } = await createTaskInNewThread(a);
@@ -259,6 +406,28 @@ describe('run exit', () => {
 
     const costs = [...a.db.tables.runs.values()].map((run) => Number(run.costUsd.toFixed(2)));
     expect(costs).toEqual([0.5, 0.3]);
+  });
+
+  it('records each run its own share of the per-model usage, not the session total', async () => {
+    const a = app();
+    const { taskId } = await createTaskInNewThread(a);
+    const usage = (cacheRead: number, costUsd: number) => ({
+      'claude-opus-5-5': { input: 1, output: 10, cacheRead, cacheWrite: 0, costUsd },
+    });
+    await a.runner
+      .forTask(taskId)
+      ?.exit({ ...result('success'), costUsd: 0.5, modelUsage: usage(1000, 0.5) });
+
+    await a.scheduler.requestWorkerRun(taskId);
+    await a.runner
+      .forTask(taskId)
+      ?.exit({ ...result('success'), costUsd: 0.8, modelUsage: usage(1600, 0.8) });
+
+    const own = [...a.db.tables.runs.values()].map((run) => run.modelUsage['claude-opus-5-5']);
+    expect(own.map((u) => u?.cacheRead)).toEqual([1000, 600]);
+    expect(own.map((u) => Number(u?.costUsd.toFixed(2)))).toEqual([0.5, 0.3]);
+    // Input and output did not grow between the two results: nothing of them is this run's.
+    expect(own[1]).toMatchObject({ input: 0, output: 0 });
   });
 
   it('tells the thread why a run failed', async () => {

@@ -25,7 +25,7 @@ Chosen option: "Postgres for state, files for artifacts", because the owner aske
 database, the Agent Ops Center stack and skills already cover Postgres + Drizzle, and artifacts stay in
 the format agents and people read.
 
-- Tables (indicative): `threads`, `messages`, `tasks`, `task_events` (append-only journal), `runs`, `run_events` (stream-json events), `permission_requests`, `watches`, `usage`.
+- Tables (indicative): `threads`, `messages`, `tasks`, `task_events` (append-only journal; the one exception is deleting a whole thread, THR-DEL-01, migration 0011), `runs`, `run_events` (stream-json events), `permission_requests`, `watches`, `usage`.
 - A state change and its journal row are written in one transaction.
 - Artifacts: `<dataDir>/tasks/<task-id>/{context,spec,plan,tasks,result}.md`; the worker writes them, the engine reads and serves them. `chats/*.md` is replaced by `threads`/`messages` plus a short thread summary column the dispatcher maintains.
 

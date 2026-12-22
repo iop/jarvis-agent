@@ -1,15 +1,9 @@
 .wrap {
+  composes: card from '../../components/Page.module.css';
   overflow-x: auto;
-  background: var(--color-surface);
-  background-image: var(--glass-highlight);
-  backdrop-filter: var(--glass-blur);
-  box-shadow: var(--shadow-card);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-}
-
-.table tr:last-child td {
-  border-bottom: 0;
+  background: none;
+  border-radius: 0;
+  border-block: 1px solid var(--color-line);
 }
 
 .table {
@@ -20,35 +14,61 @@
 
 .table th,
 .table td {
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-border);
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--color-line);
   text-align: start;
-  vertical-align: top;
+  vertical-align: middle;
 }
 
-.table th {
+.table tr:last-child td,
+.table tr:last-child th[scope='row'] {
+  border-bottom: 0;
+}
+
+.table th:first-child,
+.table td:first-child {
+  padding-inline-start: var(--space-4);
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-inline-end: var(--space-4);
+}
+
+/* Column heads: small, muted, sentence case. */
+.table thead th.numeric {
+  font-family: inherit;
+}
+
+.table thead th {
+  padding-block: var(--space-3);
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--letter-spacing-caps);
-  text-transform: uppercase;
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
 }
 
 .clickable {
   cursor: pointer;
-}
-
-.clickable {
   transition: background-color var(--duration-fast) var(--ease-out);
 }
 
 .clickable:hover {
-  background: var(--color-surface-hover);
+  background: var(--surface-hover);
 }
 
-.numeric {
+.table .numeric {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
   text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Cells that read as one line of data: mono, never larger than the sans beside it. */
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -57,7 +77,43 @@
   color: var(--color-text-muted);
 }
 
-.mono {
-  font-family: var(--font-mono);
+.nowrap {
   white-space: nowrap;
+}
+
+/* A title that may take two lines; the full text is in `title`. */
+.clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  min-width: 10rem;
+  max-width: 24rem;
+}
+
+/* MB-9: the ID, title and stage columns lead and stay readable; the rest scrolls inside the box. */
+@media (max-width: 719px) {
+  .clamp {
+    min-width: 8rem;
+    max-width: 14rem;
+  }
+}
+
+/* A subagent or skill under its run in the runs table, indented by level. */
+.table td.depth1 {
+  padding-inline-start: calc(var(--space-4) * 2);
+}
+
+.table td.depth2 {
+  padding-inline-start: calc(var(--space-4) * 3);
+}
+
+/* The runs table's first column: names stay on one line; a step's description may wrap under it. */
+.table td.name {
+  min-width: 16rem;
+  white-space: nowrap;
+}
+
+.table td.name > div {
+  white-space: normal;
 }

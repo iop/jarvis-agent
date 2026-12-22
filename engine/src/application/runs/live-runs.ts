@@ -7,6 +7,8 @@ export interface LiveRun {
   readonly role: Role;
   readonly threadId: string;
   readonly taskId: string | null;
+  /** The session the process talks in; a task may have moved on to another one (ADR-0030). */
+  readonly sessionId: string;
   readonly token: string;
   /** Null for the moment between registering the run and the runner returning its handle. */
   handle: RunHandle | null;

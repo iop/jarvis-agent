@@ -1,0 +1,118 @@
+/*
+ * The one frame every non-chat page uses (Overview, Tasks, Task, Session, Usage, Config, Connections,
+ * Capabilities): the same padding, title, width, and section rhythm (32 px between sections, 12 px
+ * under a section heading). Feature modules pull these in with `composes`.
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: 100%;
+  max-width: 72rem;
+  min-width: 0;
+  margin-inline: auto;
+  padding: var(--space-6) var(--page-pad) var(--space-7);
+}
+
+/* A page that is mostly wide tables (the task page): grows with the window. Prose keeps its own measure. */
+.pageWide {
+  composes: page;
+  max-width: 120rem;
+}
+
+.title {
+  margin: 0;
+  color: var(--color-text-strong);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-tight);
+  line-height: 1.2;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* A label over a section: small, muted, sentence case. */
+.sectionTitle {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Intro and description text: muted, small, a readable measure. */
+.lede {
+  max-width: 70ch;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+/* A light tile, only where a group needs one. */
+.card {
+  min-width: 0;
+  background: var(--surface-hover);
+  border-radius: var(--radius-card);
+}
+
+/* Soft tinted pills: the filters, the window and the grouping switches. */
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pill {
+  padding: var(--space-1) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  background: var(--surface-chip);
+  border: 0;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-base) var(--ease-out),
+    color var(--duration-base) var(--ease-out);
+}
+
+.pill:hover:not(:disabled) {
+  color: var(--color-text);
+  background: var(--surface-selected);
+}
+
+.pill[aria-pressed='true'] {
+  color: var(--color-text-strong);
+  background: var(--surface-selected);
+  box-shadow: var(--shadow-selected);
+}
+
+.pill:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* MB-8: one column with less side padding; chip rows stay on one line and scroll inside their row. */
+@media (max-width: 719px) {
+  .page {
+    gap: var(--space-5);
+    padding: var(--space-4) var(--space-3) var(--space-6);
+  }
+
+  .pills {
+    flex-wrap: nowrap;
+    padding-block-end: var(--space-1);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .pill {
+    flex: none;
+    white-space: nowrap;
+  }
+}

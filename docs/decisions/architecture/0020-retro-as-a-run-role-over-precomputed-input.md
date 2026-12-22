@@ -60,6 +60,8 @@ against their limits), and the task's totals. This mirrors the pattern just esta
 `ui_check` (the engine precomputes `.jarvis/diff.patch` because the worker has no shell): the model
 gets data as a file, not tools to go fishing with. No new MCP query tools, no DB access from the
 agent, and the arithmetic in the report comes from code, not from a model's mental math.
+(Amended by ADR-0034: research workers get two read-only statistics tools, `task_stats` and
+`period_stats`, computed by engine code; a future retro role may use them or a precomputed file.)
 
 ### The role
 

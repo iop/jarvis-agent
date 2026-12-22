@@ -20,7 +20,9 @@
 
 .subtitle {
   margin: var(--space-3) 0 0;
-  font-size: var(--font-size-md);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
 }
 
 .checks,
@@ -37,7 +39,7 @@
 
 .comment {
   padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-line);
 }
 
 .author {
@@ -48,7 +50,7 @@
 
 .mark {
   padding: 0 var(--space-2);
-  background: var(--color-surface-muted);
+  background: var(--surface-chip);
   border-radius: var(--radius-pill);
   font-size: var(--font-size-sm);
 }

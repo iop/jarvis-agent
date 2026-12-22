@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="660" viewBox="0 0 1280 660" role="img" aria-labelledby="t d">
+<title id="t">Task states</title><desc id="d">A build task moves Intake, Context, Spec Review, Implementing, Verifying, Reviewing, PR Open, Done. Spec Review goes back to Context on an owner comment; a red check or a blocking review finding goes back to Implementing; PR Open goes to Fixing on a CI failure or a comment and back on a new commit. Any working stage can exit to Blocked, Failed or Cancelled. A ui_check task goes Intake, Context, Reviewing, Done; a research task goes Intake, Context, Done.</desc>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#07081a"/><stop offset="1" stop-color="#0d0f2b"/></linearGradient>
+<radialGradient id="g1" cx="0.3" cy="0.3" r="0.6"><stop offset="0" stop-color="#6366f1" stop-opacity="0.28"/><stop offset="1" stop-color="#6366f1" stop-opacity="0"/></radialGradient>
+<radialGradient id="g2" cx="0.6" cy="0.5" r="0.4"><stop offset="0" stop-color="#d97757" stop-opacity="0.13"/><stop offset="1" stop-color="#d97757" stop-opacity="0"/></radialGradient>
+<linearGradient id="mark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a5b4fc"/><stop offset="1" stop-color="#6366f1"/></linearGradient>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a5b4fc"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f0a487"/></marker></defs>
+<rect width="1280" height="660" rx="20" fill="url(#bg)"/><rect width="1280" height="660" rx="20" fill="url(#g1)"/><rect width="1280" height="660" rx="20" fill="url(#g2)"/>
+<g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+<circle cx="58" cy="52" r="14" fill="none" stroke="url(#mark)" stroke-width="3.5"/><circle cx="58" cy="52" r="5.5" fill="#a5b4fc"/>
+<text x="84" y="61" font-size="26" font-weight="700" fill="#f5f5ff" letter-spacing="-0.5">Task states</text>
+<text x="40" y="96" font-size="15" fill="#9a9ccf">The engine owns the stage machine and refuses an illegal move. Only stages where Claude works take a worker slot.</text>
+<rect x="40" y="120" width="16" height="16" rx="5" fill="#d97757" fill-opacity="0.2" stroke="#f0a487" stroke-opacity="0.6"/><text x="64" y="133" font-size="12.5" fill="#9a9ccf">Claude works</text>
+<rect x="178" y="120" width="16" height="16" rx="5" fill="#6366f1" fill-opacity="0.35" stroke="#a5b4fc" stroke-opacity="0.6"/><text x="202" y="133" font-size="12.5" fill="#9a9ccf">waits for you</text>
+<rect x="323" y="120" width="16" height="16" rx="5" fill="#ffffff" fill-opacity="0.06" stroke="#c7d2fe" stroke-opacity="0.6"/><text x="347" y="133" font-size="12.5" fill="#9a9ccf">engine or GitHub</text>
+<rect x="489" y="120" width="16" height="16" rx="5" fill="#22c55e" fill-opacity="0.18" stroke="#86efac" stroke-opacity="0.6"/><text x="513" y="133" font-size="12.5" fill="#9a9ccf">finished</text>
+<rect x="53.0" y="250" width="124" height="56" rx="14" fill="#ffffff" fill-opacity="0.06" stroke="#c7d2fe" stroke-opacity="0.6"/>
+<text x="115" y="274" font-size="14" font-weight="600" fill="#e0e7ff" text-anchor="middle">Intake</text>
+<text x="115" y="292" font-size="11" fill="#9a9ccf" text-anchor="middle">task created</text>
+<rect x="203.0" y="250" width="124" height="56" rx="14" fill="#d97757" fill-opacity="0.18" stroke="#f0a487" stroke-opacity="0.6"/>
+<text x="265" y="274" font-size="14" font-weight="600" fill="#fde7dd" text-anchor="middle">Context</text>
+<text x="265" y="292" font-size="11" fill="#9a9ccf" text-anchor="middle">reads repo + docs</text>
+<rect x="353.0" y="250" width="124" height="56" rx="14" fill="#6366f1" fill-opacity="0.38" stroke="#a5b4fc" stroke-opacity="0.6"/>
+<text x="415" y="274" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">Spec Review</text>
+<text x="415" y="292" font-size="11" fill="#9a9ccf" text-anchor="middle">you approve</text>
+<rect x="503.0" y="250" width="124" height="56" rx="14" fill="#d97757" fill-opacity="0.18" stroke="#f0a487" stroke-opacity="0.6"/>
+<text x="565" y="274" font-size="14" font-weight="600" fill="#fde7dd" text-anchor="middle">Implementing</text>
+<text x="565" y="292" font-size="11" fill="#9a9ccf" text-anchor="middle">code, commits</text>
+<rect x="653.0" y="250" width="124" height="56" rx="14" fill="#ffffff" fill-opacity="0.06" stroke="#c7d2fe" stroke-opacity="0.6"/>
+<text x="715" y="274" font-size="14" font-weight="600" fill="#e0e7ff" text-anchor="middle">Verifying</text>
+<text x="715" y="292" font-size="11" fill="#9a9ccf" text-anchor="middle">engine runs checks</text>
+<rect x="803.0" y="250" width="124" height="56" rx="14" fill="#d97757" fill-opacity="0.18" stroke="#f0a487" stroke-opacity="0.6"/>
+<text x="865" y="274" font-size="14" font-weight="600" fill="#fde7dd" text-anchor="middle">Reviewing</text>
+<text x="865" y="292" font-size="11" fill="#9a9ccf" text-anchor="middle">reviewer, UI check</text>
+<rect x="953.0" y="250" width="124" height="56" rx="14" fill="#ffffff" fill-opacity="0.06" stroke="#c7d2fe" stroke-opacity="0.6"/>
+<text x="1015" y="274" font-size="14" font-weight="600" fill="#e0e7ff" text-anchor="middle">PR Open</text>
+<text x="1015" y="292" font-size="11" fill="#9a9ccf" text-anchor="middle">watcher polls</text>
+<rect x="1103.0" y="250" width="124" height="56" rx="14" fill="#22c55e" fill-opacity="0.16" stroke="#86efac" stroke-opacity="0.6"/>
+<text x="1165" y="274" font-size="14" font-weight="600" fill="#dcfce7" text-anchor="middle">Done</text>
+<text x="1165" y="292" font-size="11" fill="#9a9ccf" text-anchor="middle">ready to merge</text>
+<line x1="179.0" y1="278.0" x2="201.0" y2="278.0" stroke="#a5b4fc" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="329.0" y1="278.0" x2="351.0" y2="278.0" stroke="#a5b4fc" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="479.0" y1="278.0" x2="501.0" y2="278.0" stroke="#a5b4fc" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="629.0" y1="278.0" x2="651.0" y2="278.0" stroke="#a5b4fc" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="779.0" y1="278.0" x2="801.0" y2="278.0" stroke="#a5b4fc" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="929.0" y1="278.0" x2="951.0" y2="278.0" stroke="#a5b4fc" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="1079.0" y1="278.0" x2="1101.0" y2="278.0" stroke="#a5b4fc" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="490.0" y="240" font-size="11.5" font-weight="600" fill="#c7d2fe" text-anchor="middle">Approve</text>
+<text x="1090.0" y="240" font-size="11.5" font-weight="600" fill="#c7d2fe" text-anchor="middle">green + approved</text>
+<path d="M395,250 C395,180 285,180 285,248" fill="none" stroke="#f0a487" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+<text x="340.0" y="191.5" font-size="11.5" font-weight="600" fill="#f0a487" text-anchor="middle">your comment</text>
+<path d="M695,306 C695,364 585,364 585,308" fill="none" stroke="#f0a487" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+<text x="640.0" y="364.5" font-size="11.5" font-weight="600" fill="#f0a487" text-anchor="middle">check red</text>
+<path d="M845,306 C845,424 540,424 540,308" fill="none" stroke="#f0a487" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+<text x="692.5" y="410.5" font-size="11.5" font-weight="600" fill="#f0a487" text-anchor="middle">blocking finding</text>
+<rect x="953.0" y="392" width="124" height="56" rx="14" fill="#ffffff" fill-opacity="0.06" stroke="#c7d2fe" stroke-opacity="0.6"/>
+<text x="1015" y="416" font-size="14" font-weight="600" fill="#e0e7ff" text-anchor="middle">Fixing</text>
+<text x="1015" y="434" font-size="11" fill="#9a9ccf" text-anchor="middle">worker fixes</text>
+<rect x="953.0" y="392" width="124" height="56" rx="14" fill="#d97757" fill-opacity="0.18" stroke="#f0a487" stroke-opacity="0.6"/>
+<text x="1015" y="416" font-size="14" font-weight="600" fill="#fde7dd" text-anchor="middle">Fixing</text><text x="1015" y="434" font-size="11" fill="#9a9ccf" text-anchor="middle">worker fixes</text>
+<line x1="993" y1="308" x2="993" y2="390" stroke="#f0a487" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+<line x1="1037" y1="390" x2="1037" y2="308" stroke="#a5b4fc" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="985" y="358" font-size="11.5" font-weight="600" fill="#f0a487" text-anchor="end">CI red / comment</text>
+<text x="1045" y="358" font-size="11.5" font-weight="600" fill="#c7d2fe" text-anchor="start">new commit</text>
+<text x="40" y="488" font-size="12.5" font-weight="700" fill="#c7d2fe" letter-spacing="0.6">SHORTER ROUTES</text>
+<rect x="40" y="500" width="380" height="64" rx="14" fill="#ffffff" fill-opacity="0.04" stroke="#c7d2fe" stroke-opacity="0.22"/>
+<text x="58" y="526" font-size="13" font-weight="700" fill="#fde7dd" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ui_check</text>
+<text x="136" y="526" font-size="13" fill="#e0e7ff">Intake → Context → Reviewing → Done</text>
+<text x="58" y="547" font-size="12" fill="#9a9ccf">checks the UI of an existing PR</text>
+<rect x="440" y="500" width="380" height="64" rx="14" fill="#ffffff" fill-opacity="0.04" stroke="#c7d2fe" stroke-opacity="0.22"/>
+<text x="458" y="526" font-size="13" font-weight="700" fill="#fde7dd" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">research</text>
+<text x="536" y="526" font-size="13" fill="#e0e7ff">Intake → Context → Done</text>
+<text x="458" y="547" font-size="12" fill="#9a9ccf">read-only, ends with a report</text>
+<text x="860" y="488" font-size="12.5" font-weight="700" fill="#c7d2fe" letter-spacing="0.6">FROM ANY WORKING STAGE</text>
+<rect x="860" y="500" width="380" height="64" rx="14" fill="#ffffff" fill-opacity="0.04" stroke="#c7d2fe" stroke-opacity="0.22"/>
+<text x="878" y="526" font-size="13" font-weight="700" fill="#fcd34d">Blocked</text>
+<text x="990" y="526" font-size="13" font-weight="700" fill="#fca5a5">Failed</text>
+<text x="1102" y="526" font-size="13" font-weight="700" fill="#9a9ccf">Cancelled</text>
+<text x="878" y="547" font-size="12" fill="#9a9ccf">Blocked waits for your answer and returns where it left</text>
+<text x="40" y="632" font-size="12.5" fill="#6f72a8">A stage with nothing to do is skipped forward, for example Verifying → PR Open. Cancelling keeps the branch and the PR.</text>
+</g></svg>

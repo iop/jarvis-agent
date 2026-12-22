@@ -1,0 +1,279 @@
+/* The task panel (GR-13, GR-25): flat sections, headings with a hairline between, in the shell's 300 px column or an overlay below 1100 px (GR-3). */
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* No title bar (GR-22): the panel is named by its landmark. The close button is only for the overlay. */
+.close {
+  position: absolute;
+  inset-block-start: var(--space-3);
+  inset-inline-end: var(--space-3);
+  z-index: 1;
+  display: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-control);
+}
+
+.close:hover {
+  color: var(--color-text);
+  background: var(--surface-hover);
+}
+
+.close:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* The overlay has a close button: the content clears it. */
+@media (max-width: 1099px) {
+  .close {
+    display: inline-grid;
+  }
+
+  .scroll {
+    padding-top: calc(var(--space-4) + 1.75rem);
+  }
+}
+
+.scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--space-4);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+/* A section: a heading and its content; a hairline and spacing separate it from the next. */
+.card {
+  flex: none;
+  min-width: 0;
+  padding-block: var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.card:first-child {
+  padding-top: 0;
+}
+
+.card:last-child {
+  border-bottom: 0;
+}
+
+.title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+}
+
+.note {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  font-size: var(--font-size-xs);
+}
+
+.facts dt {
+  color: var(--color-text-muted);
+}
+
+.facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-1);
+}
+
+.facts a,
+.row a {
+  color: var(--color-text-1);
+  text-decoration: underline;
+  text-decoration-color: var(--color-line-3);
+  text-underline-offset: 2px;
+}
+
+.facts a:focus-visible,
+.row a:focus-visible,
+.runLink:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  min-width: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-1);
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.glyph {
+  flex: none;
+  width: 1em;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.current .glyph {
+  color: var(--color-live);
+}
+
+.done .glyph {
+  color: var(--color-ok);
+}
+
+.current {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Not started: quieter than done and current rows. */
+.pending {
+  color: var(--color-text-muted);
+}
+
+.run_running {
+  color: var(--color-live);
+}
+
+.run_completed {
+  color: var(--color-ok);
+}
+
+.run_failed,
+.run_limit_reached {
+  color: var(--color-bad);
+}
+
+.runLink {
+  padding: var(--space-1) var(--space-2);
+  margin-inline: calc(var(--space-2) * -1);
+  text-decoration: none;
+  border-radius: var(--radius-control);
+  transition: background-color var(--duration-base) var(--ease-out);
+}
+
+.runLink:hover {
+  background: var(--surface-hover);
+}
+
+.total {
+  display: flex;
+  justify-content: space-between;
+  padding-top: var(--space-3);
+  margin: var(--space-3) 0 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-2);
+  border-top: 1px solid var(--color-line);
+}
+
+/* Artifacts as mono chips: ready ones are links, the rest are dimmed (GR-22). */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-block;
+  padding: var(--space-1) var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-1);
+  text-decoration: none;
+  background: var(--surface-selected);
+  border-radius: var(--radius-control);
+}
+
+a.chip:hover {
+  color: var(--color-text-strong);
+}
+
+a.chip:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.chipOff {
+  color: var(--color-text-muted);
+  background: var(--surface-chip);
+  border: 1px dashed var(--color-line-2);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.titleRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.viewAll {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-2);
+  text-decoration: none;
+}
+
+.viewAll:hover {
+  text-decoration: underline;
+}
+
+.viewAll:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}

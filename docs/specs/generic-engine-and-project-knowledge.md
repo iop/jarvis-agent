@@ -229,12 +229,17 @@ scratch worktree, same stripped environment, same timeout):
 - The base result is cached per (command, base sha), so a repository with a red `main` pays for the
   base run once, not once per attempt.
 
-**Before approval: the list is pre-run on base.** While the task is in `Context`, the engine runs the
+**Before approval: the list is pre-run on base.** Since ADR-0022's amendment of 2026-12-02 the
+**worker** does this in `Context`: it runs each command it chose once on the base and records the
+result in `context.md`; a command that cannot start is fixed or dropped before the spec card, and
+`propose_checks` corrects the list after approval. The paragraph below is the earlier engine-side
+design. While the task is in `Context`, the engine runs the
 candidate commands once on the base commit. A command red on base is dropped from the proposed list
 automatically and recorded in the project record (`## Checks`, with why). The spec card shows the
 final list and, below it, the dropped ones with the reason — information, not a question.
 
-**No dead ends: the engine refreshes a frozen list by itself.** When the base branch's `AGENTS.md`
+**No dead ends: the engine refreshes a frozen list by itself** — a list the engine read from `AGENTS.md`
+only; a list the worker chose and the owner approved stays as approved. When the base branch's `AGENTS.md`
 check commands change after a task's approval (as `ca67aa5` did), the engine re-resolves the list from
 the **base** branch — never the task's branch, so the worker still cannot edit its own checks — and
 journals a new `checks_fixed {source: 'base_refresh'}`. The owner is told in the thread, not asked.

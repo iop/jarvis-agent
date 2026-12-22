@@ -4,6 +4,7 @@ import {
   ArtifactNameSchema,
   type ArtifactName,
   type TaskDetailDto,
+  type TaskKind,
   type TaskStage,
 } from '@jarvis/shared';
 import { useArtifact } from '../../api/queries';
@@ -13,7 +14,15 @@ import { Markdown } from '../../components/Markdown';
 import { RelativeTime } from '../../components/RelativeTime';
 import styles from './ArtifactTabs.module.css';
 
-const NAMES = ArtifactNameSchema.options;
+const ALL_NAMES = ArtifactNameSchema.options;
+/** docs/specs/research-tasks.md: a research task writes no spec, plan or task list. */
+const RESEARCH_NAMES: readonly ArtifactName[] = ['context.md', 'result.md'];
+
+export const artifactNamesOf = (kind: TaskKind = 'build'): readonly ArtifactName[] =>
+  kind === 'research' ? RESEARCH_NAMES : ALL_NAMES;
+
+const writtenAt = (name: ArtifactName, kind: TaskKind): TaskStage =>
+  kind === 'research' && name === 'result.md' ? 'Done' : WRITTEN_AT[name];
 
 /** The stage at which the worker normally writes each file; shown when the file does not exist yet. */
 const WRITTEN_AT: Record<ArtifactName, TaskStage> = {
@@ -27,15 +36,19 @@ const WRITTEN_AT: Record<ArtifactName, TaskStage> = {
 interface ArtifactTabsProps {
   taskId: string;
   artifacts: TaskDetailDto['artifacts'];
+  kind?: TaskKind;
 }
 
-export function ArtifactTabs({ taskId, artifacts }: ArtifactTabsProps) {
+export function ArtifactTabs({ taskId, artifacts, kind = 'build' }: ArtifactTabsProps) {
+  const NAMES = artifactNamesOf(kind);
   const exists = (name: ArtifactName) => artifacts.some((a) => a.name === name && a.exists);
   // `?artifact=<name>` deep-links to a tab (Chat decision cards, "Open result.md").
   const [params] = useSearchParams();
   const [selected, setSelected] = useState<ArtifactName>(() => {
     const wanted = ArtifactNameSchema.safeParse(params.get('artifact'));
-    return wanted.success ? wanted.data : (NAMES.find(exists) ?? 'context.md');
+    return wanted.success && NAMES.includes(wanted.data)
+      ? wanted.data
+      : (NAMES.find(exists) ?? 'context.md');
   });
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -69,9 +82,11 @@ export function ArtifactTabs({ taskId, artifacts }: ArtifactTabsProps) {
       </div>
       <div role="tabpanel" id={panelId} aria-labelledby={tabId(selected)} className={styles.panel}>
         {exists(selected) ? (
-          <ArtifactPanel key={selected} taskId={taskId} name={selected} />
+          <ArtifactPanel key={selected} taskId={taskId} name={selected} kind={kind} />
         ) : (
-          <p className={styles.empty}>Not written yet — appears at stage {WRITTEN_AT[selected]}</p>
+          <p className={styles.empty}>
+            Not written yet — appears at stage {writtenAt(selected, kind)}
+          </p>
         )}
       </div>
     </div>
@@ -82,7 +97,15 @@ const tabId = (name: ArtifactName) => `artifact-tab-${name}`;
 const panelId = 'artifact-panel';
 
 /** One artifact file. Remounted per file, so the "Updated" mark never leaks between tabs. */
-function ArtifactPanel({ taskId, name }: { taskId: string; name: ArtifactName }) {
+function ArtifactPanel({
+  taskId,
+  name,
+  kind,
+}: {
+  taskId: string;
+  name: ArtifactName;
+  kind: TaskKind;
+}) {
   const { data, error, isPending, refetch } = useArtifact(taskId, name);
   const [baseline, setBaseline] = useState<string | null | undefined>(undefined);
   const [changed, setChanged] = useState(false);
@@ -101,7 +124,9 @@ function ArtifactPanel({ taskId, name }: { taskId: string; name: ArtifactName })
     );
   }
   if (!data.exists || data.content === null) {
-    return <p className={styles.empty}>Not written yet — appears at stage {WRITTEN_AT[name]}</p>;
+    return (
+      <p className={styles.empty}>Not written yet — appears at stage {writtenAt(name, kind)}</p>
+    );
   }
   return (
     <>

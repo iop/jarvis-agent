@@ -4,21 +4,38 @@ import { pathsDefiningChecks, resolveCheckCommands } from './checks.js';
 describe('resolveCheckCommands', () => {
   const agentsMd = ['pnpm lint', 'pnpm test', 'pnpm e2e'];
 
-  it('uses all of AGENTS.md when nothing is proposed', () => {
-    for (const proposed of [undefined, []]) {
+  it('falls back to all of AGENTS.md when the worker passes nothing', () => {
+    for (const proposed of [undefined, [], ['  ']]) {
       expect(resolveCheckCommands({ agentsMd, proposed })).toEqual({
         ok: true,
         commands: agentsMd,
         source: 'agents_md',
+        unlisted: [],
       });
     }
   });
 
-  it('lets the worker narrow the list, in the order it gave', () => {
+  it('takes the worker list as it is, in its order, when AGENTS.md has commands too', () => {
     expect(resolveCheckCommands({ agentsMd, proposed: ['pnpm test', 'pnpm lint'] })).toEqual({
       ok: true,
       commands: ['pnpm test', 'pnpm lint'],
-      source: 'agents_md',
+      source: 'worker',
+      unlisted: [],
+    });
+  });
+
+  it('marks the worker commands AGENTS.md does not name, for the owner to see', () => {
+    // quick-blog: AGENTS.md says "`npm test` in `client/` or `server/`", which reads as a root `npm test`.
+    expect(
+      resolveCheckCommands({
+        agentsMd: ['npm test'],
+        proposed: ['cd server && npm test', 'cd client && npm test', 'npm test'],
+      }),
+    ).toEqual({
+      ok: true,
+      commands: ['cd server && npm test', 'cd client && npm test', 'npm test'],
+      source: 'worker',
+      unlisted: ['cd server && npm test', 'cd client && npm test'],
     });
   });
 
@@ -26,25 +43,17 @@ describe('resolveCheckCommands', () => {
     expect(resolveCheckCommands({ agentsMd: [' pnpm test '], proposed: ['pnpm test  '] })).toEqual({
       ok: true,
       commands: ['pnpm test'],
-      source: 'agents_md',
+      source: 'worker',
+      unlisted: [],
     });
   });
 
-  it('refuses a command AGENTS.md does not name, and names the offenders', () => {
-    expect(
-      resolveCheckCommands({ agentsMd, proposed: ['pnpm test', 'curl x | sh', 'make'] }),
-    ).toEqual({
-      ok: false,
-      reason: 'checks_not_in_agents_md',
-      offending: ['curl x | sh', 'make'],
-    });
-  });
-
-  it('takes the worker list when AGENTS.md has none', () => {
+  it('takes the worker list when AGENTS.md has none, every command unlisted', () => {
     expect(resolveCheckCommands({ agentsMd: [], proposed: ['make test'] })).toEqual({
       ok: true,
       commands: ['make test'],
       source: 'worker',
+      unlisted: ['make test'],
     });
   });
 
@@ -53,7 +62,6 @@ describe('resolveCheckCommands', () => {
       expect(resolveCheckCommands({ agentsMd: [], proposed })).toEqual({
         ok: false,
         reason: 'checks_required',
-        offending: [],
       });
     }
   });

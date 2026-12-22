@@ -13,7 +13,10 @@ export default tseslint.config(
       '**/test-results/**',
       'engine/drizzle/**',
       'docs/**',
+      'deck/**',
       '.claude/**',
+      // Vendored third-party skill (MIT, see its VERSION): kept byte for byte, not ours to lint.
+      'agent/skills/visual-explainer/**',
     ],
   },
   js.configs.recommended,

@@ -9,7 +9,12 @@ export const RESUME_INTERVAL_MS = 60_000;
 export interface SupervisionDeps {
   readonly app: Pick<
     Application,
-    'detectStalls' | 'postProgressUpdates' | 'enforceTaskTimeouts' | 'expireOrphanedPermissions'
+    | 'detectStalls'
+    | 'postProgressUpdates'
+    | 'notifyOwner'
+    | 'enforceTaskTimeouts'
+    | 'expireOrphanedPermissions'
+    | 'sweepAttachments'
   > & { readonly scheduler: Pick<Application['scheduler'], 'resumeQueued'> };
   /** Subscribes to config changes; returns the unsubscribe function. */
   readonly onConfigChange: (listener: () => void) => () => void;
@@ -36,6 +41,8 @@ export function createSupervision(deps: SupervisionDeps): Supervision {
         ['post progress updates', () => app.postProgressUpdates.execute()],
         ['enforce task timeouts', () => app.enforceTaskTimeouts.execute()],
         ['expire orphaned permissions', () => app.expireOrphanedPermissions.execute()],
+        ['notify owner', () => app.notifyOwner.execute()],
+        ['sweep attachments', () => app.sweepAttachments.execute()],
       ];
       for (const [name, step] of steps) {
         try {

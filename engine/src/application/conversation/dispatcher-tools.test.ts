@@ -113,6 +113,20 @@ describe('SendToTask', () => {
     expect(app.runs.calls).toEqual([]);
   });
 
+  it('still reaches the worker of a research task that is Done, without moving its stage (RT-14)', async () => {
+    const app = buildTestApp();
+    const { thread, task } = await app.seed.task({ stage: 'Done', kind: 'research' });
+    app.clearEffects();
+
+    await app.sendToTask.execute(app.identity.dispatcher(thread.id), {
+      taskId: task.id,
+      message: 'and what about the cache?',
+    });
+
+    expect(app.runs.calls).toEqual([{ type: 'deliver_to_worker', taskId: task.id }]);
+    expect(app.task(task.id).stage).toBe('Done');
+  });
+
   it('is closed to workers', async () => {
     const app = buildTestApp();
     const { task } = await app.seed.task();

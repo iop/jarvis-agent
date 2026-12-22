@@ -32,7 +32,8 @@ Keys and defaults for Max 5x (indicative; the engine spec fixes the final list):
 | `limits.checkRetries` | 3 | WRK-07 |
 | `limits.ciFixRounds` | 2 | CI-04 |
 | `limits.reviewRounds` | 3 | CI-05 |
-| `limits.taskTimeoutMinutes` | 60 | WRK-11 |
+| `limits.taskTimeoutMinutes` | 90 | WRK-11 (active worker time; 60 until 2026-12-03) |
+| `limits.autoContinueRuns` | 5 | runs started automatically in a row when a worker ends (or crashes out of) a run at a working stage (0 = off); a run cut by the subscription rate limit continues after the window resets, up to 3 times in a row |
 | `limits.maxTurnsPerRun` | 60 | ADR-0003 |
 | `limits.maxBudgetUsdPerRun` | 3 | ADR-0003 (estimate) |
 | `limits.dailyBudgetUsd` | 20 | pause new runs when reached (estimate) |

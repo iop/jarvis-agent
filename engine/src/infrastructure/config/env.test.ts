@@ -4,6 +4,15 @@ import { describe, expect, it } from 'vitest';
 import { assertSubscriptionOnly, loadEnv } from './env.js';
 import { StartupError } from './startup-error.js';
 
+describe('loadEnv notifications', () => {
+  it('takes a topic URL, leaves an empty one out and refuses one without a topic, unquoted', () => {
+    const load = (NTFY_URL: string) => loadEnv({ DATABASE_URL: 'p', NTFY_URL });
+    expect(load('https://ntfy.sh/abc').ntfyUrl).toBe('https://ntfy.sh/abc');
+    expect(load('')).not.toHaveProperty('ntfyUrl');
+    expect(() => load('https://ntfy.sh/')).toThrow(/NTFY_URL is not an ntfy topic URL/);
+  });
+});
+
 describe('loadEnv heartbeat', () => {
   it('leaves heartbeatUrl out when HEARTBEAT_URL is unset or empty', () => {
     expect(loadEnv({ DATABASE_URL: 'p' })).not.toHaveProperty('heartbeatUrl');

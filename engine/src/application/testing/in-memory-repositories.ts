@@ -1,10 +1,19 @@
-import { ROLES, type Role, type RunEvent, type TaskStage, type UsageGroupBy } from '@jarvis/shared';
 import {
+  ROLES,
+  RUN_STEP_TOOLS,
+  type Role,
+  type RunEvent,
+  type TaskStage,
+  type UsageGroupBy,
+} from '@jarvis/shared';
+import {
+  budgetTokens,
   isActive,
   isAnswered,
   isCard,
   type Message,
   type Run,
+  type SubscriptionLimits,
   type Task,
 } from '../../domain/index.js';
 import type { RunEventBody } from '../ports/agent-runner.js';
@@ -19,10 +28,17 @@ import type {
 import type { JournalEntry, JournalRepository } from '../ports/journal-repository.js';
 import type { MessageRepository } from '../ports/message-repository.js';
 import type { PermissionRepository } from '../ports/permission-repository.js';
-import type { RunRepository } from '../ports/run-repository.js';
+import {
+  JARVIS_REFUSAL_OK,
+  JARVIS_REFUSAL_REASON,
+  JARVIS_TOOL_PREFIX,
+  type RunRepository,
+  type ToolFailure,
+} from '../ports/run-repository.js';
 import type { SessionRepository } from '../ports/session-repository.js';
 import type { TaskRepository } from '../ports/task-repository.js';
 import type { ThreadRepository } from '../ports/thread-repository.js';
+import type { SubscriptionLimitsRepository } from '../ports/subscription-limits-repository.js';
 import type { BudgetResetRepository } from '../ports/budget-reset-repository.js';
 import type { Repositories } from '../ports/unit-of-work.js';
 import type { WatchRepository } from '../ports/watch-repository.js';
@@ -40,6 +56,26 @@ class InMemoryThreadRepository implements ThreadRepository {
     [...this.db.tables.threads.values()].sort(
       (a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id),
     );
+  deleteWithContents = async (threadId: string) => {
+    const t = this.db.tables;
+    const taskIds = new Set(
+      [...t.tasks.values()].filter((x) => x.threadId === threadId).map((x) => x.id),
+    );
+    const runIds = new Set(
+      [...t.runs.values()].filter((r) => r.threadId === threadId).map((r) => r.id),
+    );
+    for (const id of runIds) {
+      t.runEvents.delete(id);
+      t.runs.delete(id);
+    }
+    for (const [id, p] of t.permissions) if (p.threadId === threadId) t.permissions.delete(id);
+    for (const [id, s] of t.sessions) if (s.threadId === threadId) t.sessions.delete(id);
+    for (const id of taskIds) t.watches.delete(id);
+    t.journal = t.journal.filter((e) => !taskIds.has(e.taskId));
+    for (const [id, m] of t.messages) if (m.threadId === threadId) t.messages.delete(id);
+    for (const id of taskIds) t.tasks.delete(id);
+    t.threads.delete(threadId);
+  };
 }
 
 const isOwnerQueued = (m: Message): boolean => m.kind === 'owner' && m.body.delivery === 'queued';
@@ -52,6 +88,9 @@ class InMemoryMessageRepository implements MessageRepository {
   }
 
   get = async (id: string) => this.db.tables.messages.get(id) ?? null;
+  delete = async (id: string) => {
+    this.db.tables.messages.delete(id);
+  };
   add = async (message: Message) => {
     this.db.tables.messages.set(message.id, message);
   };
@@ -90,6 +129,7 @@ class InMemoryMessageRepository implements MessageRepository {
     ...new Set(
       this.all()
         .filter((m) => isCard(m) && !isAnswered(m))
+        .filter((m) => this.db.tables.tasks.get(m.taskId ?? '')?.stage !== 'Cancelled')
         .sort(byTime)
         .map((m) => m.threadId),
     ),
@@ -185,10 +225,7 @@ class InMemoryRunRepository implements RunRepository {
   tokensSince = async (since: string) =>
     [...this.db.tables.runs.values()]
       .filter((r) => r.startedAt >= since)
-      .reduce(
-        (sum, r) => sum + r.usage.input + r.usage.output + r.usage.cacheWrite + r.usage.cacheRead,
-        0,
-      );
+      .reduce((sum, r) => sum + budgetTokens(r.usage), 0);
   usageSince = async (since: string): Promise<UsageBreakdown> => {
     const byRole = Object.fromEntries(ROLES.map((role) => [role, 0])) as Record<Role, number>;
     const byTask = new Map<string, number>();
@@ -203,6 +240,19 @@ class InMemoryRunRepository implements RunRepository {
         .map(([taskId, costUsd]) => ({ taskId, costUsd }))
         .sort((a, b) => b.costUsd - a.costUsd || a.taskId.localeCompare(b.taskId)),
     };
+  };
+  recentModelIds = async (limit: number): Promise<readonly string[]> => {
+    const lastUsed = new Map<string, string>();
+    for (const run of this.db.tables.runs.values()) {
+      for (const id of Object.keys(run.modelUsage)) {
+        const seen = lastUsed.get(id);
+        if (seen === undefined || run.startedAt > seen) lastUsed.set(id, run.startedAt);
+      }
+    }
+    return [...lastUsed.entries()]
+      .sort((a, b) => b[1].localeCompare(a[1]) || a[0].localeCompare(b[0]))
+      .slice(0, limit)
+      .map(([id]) => id);
   };
   usageReport = async (window: UsageWindow, groupBy: UsageGroupBy): Promise<UsageAggregate> => {
     // The same grouping the SQL does, written the obvious way so the contract test compares the two.
@@ -298,6 +348,50 @@ class InMemoryRunRepository implements RunRepository {
       .slice(0, limit);
   events = async (runId: string, afterSeq = -1) =>
     (this.db.tables.runEvents.get(runId) ?? []).filter((e) => e.seq > afterSeq);
+  stepEvents = async (runIds: readonly string[]) => {
+    const tools: readonly string[] = RUN_STEP_TOOLS;
+    const found = new Map<string, readonly RunEvent[]>();
+    for (const runId of runIds) {
+      const calls = new Set<string>();
+      const events = (this.db.tables.runEvents.get(runId) ?? []).flatMap((e): RunEvent[] => {
+        if (e.kind === 'tool_use' && tools.includes(e.payload.name)) {
+          calls.add(e.payload.toolUseId);
+          return [e];
+        }
+        if (e.kind !== 'tool_result' || !calls.has(e.payload.toolUseId)) return [];
+        const usage = /<usage>[\s\S]*<\/usage>/.exec(e.payload.content)?.[0] ?? '';
+        return [{ ...e, payload: { ...e.payload, content: usage } }];
+      });
+      if (events.length > 0) found.set(runId, events);
+    }
+    return found;
+  };
+  toolFailures = async (runIds: readonly string[]): Promise<readonly ToolFailure[]> => {
+    const found: ToolFailure[] = [];
+    for (const runId of runIds) {
+      const events = this.db.tables.runEvents.get(runId) ?? [];
+      const byTool = new Map<string, { errors: number; refusals: Record<string, number> }>();
+      for (const use of events) {
+        if (use.kind !== 'tool_use') continue;
+        const result = events.find(
+          (e) => e.kind === 'tool_result' && e.payload.toolUseId === use.payload.toolUseId,
+        );
+        if (result?.kind !== 'tool_result') continue;
+        const content = result.payload.content;
+        const reason =
+          use.payload.name.startsWith(JARVIS_TOOL_PREFIX) && JARVIS_REFUSAL_OK.test(content)
+            ? (JARVIS_REFUSAL_REASON.exec(content)?.[1] ?? null)
+            : null;
+        if (!result.payload.isError && reason === null) continue;
+        const entry = byTool.get(use.payload.name) ?? { errors: 0, refusals: {} };
+        if (result.payload.isError) entry.errors += 1;
+        if (reason !== null) entry.refusals[reason] = (entry.refusals[reason] ?? 0) + 1;
+        byTool.set(use.payload.name, entry);
+      }
+      for (const [tool, entry] of byTool) found.push({ runId, tool, ...entry });
+    }
+    return found;
+  };
   appendEvent = async (runId: string, body: RunEventBody, at: string): Promise<RunEvent> => {
     const events = this.db.tables.runEvents.get(runId) ?? [];
     const stored: RunEvent = { ...body, seq: events.length, runId, at };
@@ -319,6 +413,10 @@ class InMemoryPermissionRepository implements PermissionRepository {
   listPending = async () =>
     [...this.db.tables.permissions.values()]
       .filter((r) => r.status === 'pending')
+      .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt));
+  listByTask = async (taskId: string) =>
+    [...this.db.tables.permissions.values()]
+      .filter((r) => r.taskId === taskId)
       .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt));
 }
 
@@ -347,6 +445,14 @@ class InMemoryBudgetResetRepository implements BudgetResetRepository {
   latest = async () => this.db.tables.budgetResets.at(-1) ?? null;
 }
 
+class InMemorySubscriptionLimitsRepository implements SubscriptionLimitsRepository {
+  constructor(private readonly db: InMemoryDatabase) {}
+  save = async (next: SubscriptionLimits) => {
+    this.db.tables.subscriptionLimits = next;
+  };
+  get = async () => this.db.tables.subscriptionLimits;
+}
+
 export function inMemoryRepositories(db: InMemoryDatabase): Repositories {
   return {
     threads: new InMemoryThreadRepository(db),
@@ -358,5 +464,6 @@ export function inMemoryRepositories(db: InMemoryDatabase): Repositories {
     permissions: new InMemoryPermissionRepository(db),
     watches: new InMemoryWatchRepository(db),
     budgetResets: new InMemoryBudgetResetRepository(db),
+    subscriptionLimits: new InMemorySubscriptionLimitsRepository(db),
   };
 }

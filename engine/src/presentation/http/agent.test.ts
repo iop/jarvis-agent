@@ -26,6 +26,17 @@ async function workerRun() {
   return { app, http, taskId, thread, process, token: process.spec.runToken };
 }
 
+/** A worker run of a research task (ADR-0034: the only caller of the run statistics). */
+async function researchRun() {
+  const app = buildTestApp({ realRuns: true });
+  const http = asOwner(buildServer(app, { stream: new SseHub() }));
+  servers.push(http);
+  const { taskId } = await createTaskInNewThread(app, { kind: 'research' });
+  const process = app.runner.forTask(taskId);
+  if (process === undefined) throw new Error('the worker did not start');
+  return { app, http, taskId, token: process.spec.runToken };
+}
+
 async function dispatcherRun() {
   const app = buildTestApp({ realRuns: true });
   const http = asOwner(buildServer(app, { stream: new SseHub() }));
@@ -354,6 +365,44 @@ describe('agent tools: worker', () => {
   });
 });
 
+describe('agent tools: run statistics (ADR-0034)', () => {
+  it('answers a research worker with the summary and a period', async () => {
+    const { http, token, taskId } = await researchRun();
+
+    const task = await call(http, 'task_stats', token, { task: taskId });
+    const period = await call(http, 'period_stats', token, {
+      from: '2025-12-01',
+      to: '2026-06-01',
+    });
+
+    expect(task.statusCode).toBe(200);
+    expect(task.json()).toMatchObject({ ok: true, task: { id: taskId, kind: 'research' } });
+    expect(period.statusCode).toBe(200);
+    expect(period.json()).toMatchObject({ ok: true, tasks: { count: 1 } });
+  });
+
+  it('refuses a build worker with wrong_kind as a value and a dispatcher with 403 (AC2)', async () => {
+    const worker = await workerRun();
+    const dispatcher = await dispatcherRun();
+    const dispatcherToken = dispatcher.app.runner.processes[0]?.spec.runToken ?? '';
+
+    const refused = await call(worker.http, 'task_stats', worker.token, { task: worker.taskId });
+    const forbidden = await call(dispatcher.http, 'period_stats', dispatcherToken, {});
+
+    expect(refused.statusCode).toBe(200);
+    expect(refused.json()).toMatchObject({ ok: false, reason: 'wrong_kind' });
+    expect(forbidden.statusCode).toBe(403);
+  });
+
+  it('rejects an unknown section with 400 (AC16)', async () => {
+    const { http, token, taskId } = await researchRun();
+
+    const res = await call(http, 'task_stats', token, { task: taskId, section: 'timeline' });
+
+    expect(res.statusCode).toBe(400);
+  });
+});
+
 describe('POST /api/agent/permissions', () => {
   async function pendingPermissionId(app: TestApp, threadId: string): Promise<string> {
     for (let attempt = 0; attempt < 200; attempt += 1) {
@@ -363,6 +412,42 @@ describe('POST /api/agent/permissions', () => {
     }
     throw new Error('no permission card appeared');
   }
+
+  it('lets the server close while a permission long-poll is still waiting', async () => {
+    const { http, app, token, thread } = await workerRun();
+    servers.splice(servers.indexOf(http), 1);
+    await http.listen({ host: '127.0.0.1', port: 0 });
+    const port = http.addresses()[0]?.port;
+    const waiting = fetch(`http://127.0.0.1:${port}/api/agent/permissions`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ tool_name: 'Bash', input: { command: 'ls' } }),
+    }).catch(() => 'connection closed');
+    await pendingPermissionId(app, thread.id);
+
+    const started = Date.now();
+    await http.close();
+
+    expect(Date.now() - started).toBeLessThan(2000);
+    await waiting;
+  });
+
+  it('refuses an engine-only jarvis:* request with 403 and raises no card', async () => {
+    const { http, app, token, thread } = await workerRun();
+
+    const res = await http.inject({
+      method: 'POST',
+      url: '/api/agent/permissions',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        tool_name: 'jarvis:update_checks',
+        input: { origin: 'worker', previous: ['npm test'], proposed: ['curl x | sh'] },
+      },
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(app.messagesOf(thread.id).some((m) => m.kind === 'permission')).toBe(false);
+  });
 
   it('holds the request until the owner answers, then returns the approve result', async () => {
     const { http, app, token, thread } = await workerRun();

@@ -1,6 +1,12 @@
 import { Link, useParams, useSearchParams } from 'react-router';
-import type { RunDto, SessionDto, SessionStatus } from '@jarvis/shared';
-import { useRunEvents, useSession } from '../../api/queries';
+import {
+  deriveRunSteps,
+  type RunDto,
+  type RunEvent,
+  type SessionDto,
+  type SessionStatus,
+} from '@jarvis/shared';
+import { useModelLabel, useRunEvents, useSession } from '../../api/queries';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorBlock } from '../../components/ErrorBlock';
 import { Loading } from '../../components/Loading';
@@ -45,14 +51,81 @@ function pickRun(runs: RunDto[], wanted: string | null): RunDto | undefined {
   );
 }
 
+/**
+ * The way back, the same whatever screen or address opened the console: the task's list of runs, this
+ * run's whole log, and the subagent or skill the log was opened at.
+ */
+function Breadcrumb({
+  session,
+  run,
+  step,
+  events,
+}: {
+  session: SessionDto;
+  run: RunDto | undefined;
+  step: string | null;
+  events: readonly RunEvent[];
+}) {
+  const task = session.taskId === null ? null : `/tasks/${encodeURIComponent(session.taskId)}`;
+  const runLabel =
+    run === undefined ? null : `Run ${session.runs.findIndex((item) => item.id === run.id) + 1}`;
+  const stepName =
+    step === null
+      ? null
+      : (deriveRunSteps(events, true)
+          .flatMap((root) => [root, ...root.children])
+          .find((item) => item.toolUseId === step)?.name ?? 'Subagent');
+  return (
+    <nav aria-label="Breadcrumb">
+      <ol className={styles.crumbs}>
+        {task === null ? (
+          <li>
+            <Link to={`/chat/${encodeURIComponent(session.threadId)}`}>← Chat</Link>
+          </li>
+        ) : (
+          <>
+            <li>
+              <Link to={task}>{session.taskId}</Link>
+            </li>
+            <li>
+              <Link to={`${task}#task-runs`}>All runs</Link>
+            </li>
+          </>
+        )}
+        {run === undefined ? null : (
+          <li>
+            {stepName === null ? (
+              <span aria-current="page">{runLabel}</span>
+            ) : (
+              <Link to={{ search: `?run=${encodeURIComponent(run.id)}` }}>{runLabel}</Link>
+            )}
+          </li>
+        )}
+        {stepName === null ? null : (
+          <li>
+            <span aria-current="page">{stepName}</span>
+          </li>
+        )}
+      </ol>
+    </nav>
+  );
+}
+
 function SessionView({ session }: { session: SessionDto }) {
   const [params, setParams] = useSearchParams();
+  const modelLabel = useModelLabel();
   const run = pickRun(session.runs, params.get('run'));
   const events = useRunEvents(run?.id);
   const active = run?.status === 'running';
 
   return (
     <div className={styles.page}>
+      <Breadcrumb
+        session={session}
+        run={run}
+        step={params.get('step')}
+        events={events.data ?? []}
+      />
       <header className={styles.header}>
         <h1 className={styles.title}>Session · {session.role}</h1>
         <dl className={styles.facts}>
@@ -61,18 +134,14 @@ function SessionView({ session }: { session: SessionDto }) {
             <dd>{STATUS_LABEL[session.status]}</dd>
           </div>
           <div>
-            <dt>{session.taskId ? 'Task' : 'Thread'}</dt>
+            <dt>Thread</dt>
             <dd>
-              {session.taskId ? (
-                <Link to={`/tasks/${session.taskId}`}>{session.taskId} →</Link>
-              ) : (
-                <Link to={`/chat/${session.threadId}`}>Open thread →</Link>
-              )}
+              <Link to={`/chat/${encodeURIComponent(session.threadId)}`}>Open thread →</Link>
             </dd>
           </div>
           <div>
             <dt>Model</dt>
-            <dd>{session.model}</dd>
+            <dd title={session.model}>{modelLabel(session.model)}</dd>
           </div>
           <div>
             <dt>CLI session</dt>
@@ -82,6 +151,28 @@ function SessionView({ session }: { session: SessionDto }) {
             <dt>Runs</dt>
             <dd>{session.runs.length}</dd>
           </div>
+          {run ? (
+            <div>
+              <dt>
+                <label htmlFor="session-run">Run</label>
+              </dt>
+              <dd>
+                <select
+                  id="session-run"
+                  className={styles.runSelect}
+                  value={run.id}
+                  onChange={(event) => setParams({ run: event.target.value }, { replace: true })}
+                >
+                  {session.runs.map((item, index) => (
+                    <option key={item.id} value={item.id}>
+                      Run {index + 1} · {item.status}
+                      {item.stage ? ` · ${item.stage}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </dd>
+            </div>
+          ) : null}
         </dl>
       </header>
 
@@ -99,22 +190,6 @@ function SessionView({ session }: { session: SessionDto }) {
       ) : (
         <>
           <RunNotices run={run} session={session} />
-          <div className={styles.runBar}>
-            <label className={styles.runLabel}>
-              Run
-              <select
-                value={run.id}
-                onChange={(event) => setParams({ run: event.target.value }, { replace: true })}
-              >
-                {session.runs.map((item, index) => (
-                  <option key={item.id} value={item.id}>
-                    Run {index + 1} · {item.status}
-                    {item.stage ? ` · ${item.stage}` : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
           <RunSummary run={run} />
           {events.isPending ? (
             <Loading label="Loading events…" />
@@ -125,7 +200,12 @@ function SessionView({ session }: { session: SessionDto }) {
               onRetry={() => void events.refetch()}
             />
           ) : (
-            <EventStream events={events.data} runId={run.id} live={active} />
+            <EventStream
+              events={events.data}
+              runId={run.id}
+              live={active}
+              focus={params.get('step')}
+            />
           )}
         </>
       )}
@@ -164,7 +244,7 @@ function RunSummary({ run }: { run: RunDto }) {
   const ended = run.endedAt ? Date.parse(run.endedAt) - Date.parse(run.startedAt) : null;
   return (
     <section aria-label="Run summary" className={styles.summary}>
-      <dl className={styles.facts}>
+      <dl className={styles.metrics}>
         <div>
           <dt>Input tokens</dt>
           <dd>{num(run.usage.input)}</dd>

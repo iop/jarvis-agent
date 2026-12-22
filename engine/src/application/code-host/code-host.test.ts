@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CheckConclusion, PullRequestSnapshot } from '../../domain/index.js';
+import { startRun, type CheckConclusion, type PullRequestSnapshot } from '../../domain/index.js';
 import { buildTestApp, type TestApp } from '../testing/build-test-app.js';
 
 const PR = { number: 7, url: 'https://github.com/o/r/pull/7' };
@@ -55,6 +55,21 @@ const workerInput = (app: TestApp, taskId: string): string[] =>
     .filter((m) => m.kind === 'owner' && m.taskId === taskId)
     .map((m) => String(m.body.text));
 
+/** A worker process of the task that is running now. */
+const workerIsLive = (app: TestApp, task: { id: string; threadId: string }): Promise<void> =>
+  app.uow.run((tx) =>
+    tx.runs.save(
+      startRun({
+        id: 'r-live',
+        sessionId: 's-1',
+        role: 'worker',
+        threadId: task.threadId,
+        taskId: task.id,
+        at: app.clock.now(),
+      }),
+    ),
+  );
+
 const workerRuns = (app: TestApp) => app.runs.calls.filter((c) => c.type === 'worker_run');
 
 describe('PollPullRequests: nothing changed', () => {
@@ -88,6 +103,33 @@ describe('PollPullRequests: nothing changed', () => {
 
     expect(systemTexts(app, thread.id)).toEqual([]);
     expect(app.runs.calls).toEqual([]);
+  });
+});
+
+describe('PollPullRequests: the pull request ended', () => {
+  it('finishes the task when the PR was merged, without judging its checks', async () => {
+    const app = buildTestApp();
+    const { task, thread } = await openPr(app);
+
+    await poll(app, snapshot({ state: 'merged', checks: [check(1, 'review-bot', 'failure')] }));
+
+    expect(app.task(task.id).stage).toBe('Done');
+    expect(workerRuns(app)).toEqual([]);
+    const results = app.messagesOf(thread.id).filter((m) => m.kind === 'result');
+    expect(results.at(-1)?.body.summary).toBe('PR #7 was merged. The task is done.');
+  });
+
+  it('cancels the task when the PR was closed, instead of starting a fix round', async () => {
+    const app = buildTestApp();
+    const { task, thread } = await openPr(app);
+
+    await poll(app, snapshot({ state: 'closed', checks: [check(1, 'review-bot', 'failure')] }));
+
+    expect(app.task(task.id).stage).toBe('Cancelled');
+    expect(workerRuns(app)).toEqual([]);
+    expect(systemTexts(app, thread.id)).toEqual([
+      'PR #7 was closed without a merge. The task is cancelled.',
+    ]);
   });
 });
 
@@ -167,7 +209,7 @@ describe('PollPullRequests: CI result', () => {
     );
     expect(input).toContain('- test: https://ci.example/test/1');
     expect(input).toContain(
-      'The failed log is at `<artifactsDir>/fix/ci-aaaaaaa.log`. Fix the cause with a new commit and call `open_pr`.',
+      "The failed log is at `<artifactsDir>/fix/ci-aaaaaaa.log`. If this task's code caused it, fix the cause with a new commit and call `open_pr`.",
     );
     expect(input).not.toContain('push');
     expect(input).not.toContain('lint');
@@ -176,6 +218,28 @@ describe('PollPullRequests: CI result', () => {
       { type: 'worker_run', taskId: task.id, reason: 'resume' },
     ]);
     expect(app.db.tables.journal.some((e) => e.type === 'ci_fix_round')).toBe(true);
+  });
+
+  it('records the names of the failed checks on a red ci_completed, none on a green one (T-32 FR11)', async () => {
+    const app = buildTestApp();
+    const { task } = await openPr(app);
+
+    await poll(app, snapshot({ checks: [check(1, 'test', 'success'), check(2, 'lint', 'success')] }));
+    await poll(
+      app,
+      snapshot({
+        headSha: HEAD_2,
+        checks: [check(3, 'test', 'failure'), check(4, 'lint', 'success')],
+      }),
+    );
+
+    const ci = app.db.tables.journal.filter(
+      (e) => e.taskId === task.id && e.type === 'ci_completed',
+    );
+    expect(ci.map((e) => e.data)).toEqual([
+      { headSha: HEAD_1, conclusion: 'success' },
+      { headSha: HEAD_2, conclusion: 'failure', failedChecks: ['test'] },
+    ]);
   });
 
   it('blocks with an explanation once the fix rounds are used up (CI-04)', async () => {
@@ -391,6 +455,7 @@ describe('PollPullRequests: missed events and new commits', () => {
     const { task } = await openPr(app);
     await poll(app, snapshot({ checks: [check(1, 'test', 'failure')] }));
     expect(app.task(task.id).stage).toBe('Fixing');
+    await workerIsLive(app, task);
     app.codeHost.reads.length = 0;
 
     await poll(app, snapshot({ headSha: HEAD_2, checks: [check(2, 'test', 'success')] }));
@@ -535,5 +600,158 @@ describe('PollPullRequests: failures', () => {
     expect(app.logger.entries.some((e) => e.message === 'watcher failed for a PR')).toBe(true);
     expect(app.db.tables.watches.get(task.id)?.state).toBeNull();
     expect(app.task(task.id).stage).toBe('PR Open');
+  });
+});
+
+describe('PollPullRequests: a task that waits only for CI', () => {
+  const red = snapshot({ checks: [check(1, 'deploy', 'failure')] });
+  /** The same commit after somebody re-ran the job: GitHub keeps the old run and adds a new one. */
+  const rerunGreen = snapshot({
+    checks: [check(1, 'deploy', 'failure'), check(2, 'deploy', 'success')],
+  });
+
+  async function blockedOnCi(app: TestApp) {
+    const seeded = await openPr(app);
+    await poll(app, red);
+    await app.askOwner.execute(app.identity.worker(seeded.task), {
+      question: 'The deploy secret is not valid. Can you replace it?',
+      options: [],
+    });
+    expect(app.task(seeded.task.id).stage).toBe('Blocked');
+    app.clearEffects();
+    return seeded;
+  }
+
+  it('comes back from Blocked by itself when the re-run is green, and closes the question', async () => {
+    const app = buildTestApp();
+    const { task, thread } = await blockedOnCi(app);
+
+    await poll(app, rerunGreen);
+
+    expect(app.task(task.id).stage).toBe('PR Open');
+    const question = app.messagesOf(thread.id).find((m) => m.kind === 'question');
+    expect(JSON.stringify(question?.answer)).toContain('CI has passed on this commit');
+    expect(workerRuns(app)).toEqual([]);
+    expect(app.runs.calls).toContainEqual({ type: 'stop_task_runs', taskId: task.id });
+    expect(systemTexts(app, thread.id).join()).toContain('CI passed');
+  });
+
+  it('comes back from Fixing when no worker has started yet', async () => {
+    const app = buildTestApp();
+    const { task } = await openPr(app);
+    await poll(app, red);
+
+    await poll(app, rerunGreen);
+
+    expect(app.task(task.id).stage).toBe('PR Open');
+    const queued = await app.uow.run((tx) => tx.messages.queuedWorkerInput(task.id));
+    expect(queued).toEqual([]);
+  });
+
+  it.each([
+    ['still red', red],
+    [
+      'still running',
+      snapshot({ checks: [check(1, 'deploy', 'failure'), check(2, 'deploy', null)] }),
+    ],
+    [
+      'green on another commit',
+      snapshot({ headSha: HEAD_2, checks: [check(2, 'deploy', 'success')] }),
+    ],
+  ])('stays Blocked while CI is %s', async (_, next) => {
+    const app = buildTestApp();
+    const { task } = await blockedOnCi(app);
+
+    await poll(app, next);
+
+    expect(app.task(task.id).stage).toBe('Blocked');
+  });
+
+  it('leaves the task to the worker while one is running', async () => {
+    const app = buildTestApp();
+    const { task } = await openPr(app);
+    await poll(app, red);
+    await workerIsLive(app, task);
+
+    await poll(app, rerunGreen);
+
+    expect(app.task(task.id).stage).toBe('Fixing');
+  });
+
+  it('stays when a reviewer asked for changes in the same round', async () => {
+    const app = buildTestApp();
+    const { task } = await openPr(app);
+    await poll(app, { ...red, comments: [human(1, 'alice', 'rename it')] });
+
+    await poll(app, { ...rerunGreen, comments: [human(1, 'alice', 'rename it')] });
+
+    expect(app.task(task.id).stage).toBe('Fixing');
+  });
+
+  it('stays when the owner has answered: the worker reads that first', async () => {
+    const app = buildTestApp();
+    const { task, thread } = await blockedOnCi(app);
+    const question = app.messagesOf(thread.id).find((m) => m.kind === 'question');
+    await app.answerQuestion.execute(question?.id ?? '', 'Use the staging one');
+
+    await poll(app, rerunGreen);
+
+    expect(app.task(task.id).stage).toBe('Fixing');
+  });
+
+  it('stays when the task was blocked before CI ever failed', async () => {
+    const app = buildTestApp();
+    const { task } = await openPr(app);
+    await app.askOwner.execute(app.identity.worker(task), { question: 'Which one?', options: [] });
+
+    await poll(app, snapshot({ checks: [check(1, 'deploy', 'success')] }));
+
+    expect(app.task(task.id).stage).toBe('Blocked');
+  });
+
+  it.each([
+    ['merged', 'Done'],
+    ['closed', 'Cancelled'],
+  ] as const)('ends a Blocked task whose PR was %s', async (state, stage) => {
+    const app = buildTestApp();
+    const { task } = await blockedOnCi(app);
+
+    await poll(app, { ...red, state });
+
+    expect(app.task(task.id).stage).toBe(stage);
+  });
+});
+
+describe('GetPrStatus', () => {
+  it('answers with the latest run of each check, wrapped as external text', async () => {
+    const app = buildTestApp();
+    const { task } = await openPr(app);
+    app.codeHost.set(
+      PR.number,
+      snapshot({ checks: [check(1, 'test', 'failure'), check(2, 'test', 'success')] }),
+    );
+
+    const status = await app.getPrStatus.execute(app.identity.worker(task));
+
+    expect(status).toMatchObject({ ok: true, prNumber: 7, headSha: HEAD_1, ci: 'passed' });
+    if (!status.ok) throw new Error('unreachable');
+    expect(status.checks).toContain('<untrusted-content source="ci-checks">');
+    expect(status.checks).toContain('- test: success');
+    expect(status.checks).not.toContain('failure');
+  });
+
+  it('says so when there is no PR, or GitHub does not answer', async () => {
+    const app = buildTestApp();
+    const fresh = await app.seed.task({ stage: 'Implementing' });
+    expect(await app.getPrStatus.execute(app.identity.worker(fresh.task))).toMatchObject({
+      ok: false,
+      reason: 'no_pr',
+    });
+    const { task } = await openPr(app);
+    app.codeHost.set(PR.number, new Error('rate limited'));
+    expect(await app.getPrStatus.execute(app.identity.worker(task))).toMatchObject({
+      ok: false,
+      reason: 'unavailable',
+    });
   });
 });

@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router';
 import { useCanMutate, useCreateThread, useOverview } from '../../api/queries';
 import { ErrorBlock } from '../../components/ErrorBlock';
 import { Composer } from './Composer';
+import { DropZone } from './DropZone';
+import { useAttachments } from './useAttachments';
 import styles from './NewThread.module.css';
 
 const EXAMPLES = [
@@ -18,14 +20,17 @@ export function NewThread() {
   const create = useCreateThread();
   const navigate = useNavigate();
   const [draft, setDraft] = useState('');
+  const attachments = useAttachments();
 
-  const send = async (text: string) => {
-    const thread = await create.mutateAsync({ text });
+  const send = async (text: string, attachmentIds: string[] = []) => {
+    const thread = await create.mutateAsync(
+      attachmentIds.length === 0 ? { text } : { text, attachmentIds },
+    );
     await navigate(`/chat/${encodeURIComponent(thread.id)}`);
   };
 
   return (
-    <div className={styles.empty}>
+    <DropZone className={styles.empty} onFiles={attachments.addFiles} disabled={!canMutate}>
       <h1 className={styles.title}>Опишіть задачу або поставте питання</h1>
       <div className={styles.examples} role="group" aria-label="Example prompts">
         {EXAMPLES.map((example) => (
@@ -47,10 +52,11 @@ export function NewThread() {
         value={draft}
         onValueChange={setDraft}
         onSend={send}
+        attachments={attachments}
         offline={!canMutate}
         paused={overview.data?.usage.paused ?? false}
         placeholder="Опишіть задачу або поставте питання"
       />
-    </div>
+    </DropZone>
   );
 }

@@ -45,7 +45,11 @@ export const toolCalls: Readonly<Partial<Record<ToolName, Call>>> = {
     return OK;
   }),
   send_to_task: tool(schemas.send_to_task, async (app, identity, input) => {
-    await app.sendToTask.execute(identity, { taskId: input.task, message: input.message });
+    await app.sendToTask.execute(identity, {
+      taskId: input.task,
+      message: input.message,
+      ...(input.attachments === undefined ? {} : { attachments: input.attachments }),
+    });
     return OK;
   }),
   set_task_target_repo: tool(schemas.set_task_target_repo, async (app, identity, input) => {
@@ -95,6 +99,10 @@ export const toolCalls: Readonly<Partial<Record<ToolName, Call>>> = {
   submit_spec_for_approval: tool(schemas.submit_spec_for_approval, (app, identity, input) =>
     app.submitSpec.attempt(identity, input),
   ),
+  propose_checks: tool(schemas.propose_checks, (app, identity, input) =>
+    app.proposeChecks.execute(identity, input),
+  ),
+  pr_status: tool(schemas.pr_status, (app, identity) => app.getPrStatus.execute(identity)),
   open_pr: tool(schemas.open_pr, (app, identity, input) => app.openPr.execute(identity, input)),
   // Migration only (ADR-0022): a session that started before `open_pr` still calls these. The
   // answer is a value, not an error, so the model reads it and changes course. Remove one release
@@ -136,5 +144,12 @@ export const toolCalls: Readonly<Partial<Record<ToolName, Call>>> = {
   ),
   comment_on_pr: tool(schemas.comment_on_pr, (app, identity, input) =>
     app.commentOnPr.execute(identity, input),
+  ),
+
+  task_stats: tool(schemas.task_stats, (app, identity, input) =>
+    app.taskStats.execute(identity, input),
+  ),
+  period_stats: tool(schemas.period_stats, (app, identity, input) =>
+    app.periodStats.execute(identity, input),
   ),
 };

@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { MessageRepository } from '../../application/ports/message-repository.js';
 import type { Message } from '../../domain/index.js';
 import type { Executor } from './client.js';
-import { messages } from './schema.js';
+import { messages, tasks } from './schema.js';
 import { toDate, toDateOrNull, toIso, toIsoOrNull } from './time.js';
 
 type Row = typeof messages.$inferSelect;
@@ -65,6 +65,10 @@ export class PgMessageRepository implements MessageRepository {
     await this.save(message);
   }
 
+  async delete(id: string): Promise<void> {
+    await this.db.delete(messages).where(eq(messages.id, id));
+  }
+
   async save(message: Message): Promise<void> {
     const values = toValues(message);
     await this.db.insert(messages).values(values).onConflictDoUpdate({
@@ -112,7 +116,14 @@ export class PgMessageRepository implements MessageRepository {
     const rows = await this.db
       .select({ threadId: messages.threadId })
       .from(messages)
-      .where(and(inArray(messages.kind, CARD_KINDS), isNull(messages.answeredAt)))
+      .where(
+        and(
+          inArray(messages.kind, CARD_KINDS),
+          isNull(messages.answeredAt),
+          // SLK-06: a card of a cancelled task takes no answer, so nobody waits on it.
+          sql`not exists (select 1 from ${tasks} where ${tasks.id} = ${messages.taskId} and ${tasks.stage} = 'Cancelled')`,
+        ),
+      )
       .groupBy(messages.threadId)
       .orderBy(asc(sql`min(${messages.at})`), asc(sql`min(${messages.ord})`));
     return rows.map((row) => row.threadId);

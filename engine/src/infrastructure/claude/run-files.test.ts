@@ -73,6 +73,13 @@ describe('writeRunFiles', () => {
     const prompt = read(join(REPO_AGENT, 'prompts', 'worker.md')).trimEnd();
     expect(system).toBe(`${soul}\n\n${prompt}\n`);
 
+    expect(system).not.toContain('taskKind: research`)');
+
+    await writeRunFiles(runDir, specOf({ role: 'worker', taskKind: 'research' }), ctxOf());
+    const researching = read(join(runDir, 'system.md'));
+    expect(researching).toContain(`${prompt}\n\n## Researching on demand`);
+    expect(researching).not.toContain('## Checking a pull request on demand');
+
     await writeRunFiles(runDir, specOf({ role: 'dispatcher' }), ctxOf());
     expect(read(join(runDir, 'system.md'))).toContain(
       read(join(REPO_AGENT, 'prompts', 'dispatcher.md')).trimEnd(),
@@ -123,7 +130,9 @@ describe('writeRunFiles', () => {
       expect(pairs('--output-dir')).toBe('/jarvis/tasks/T-1/screenshots');
       // ADR-0026: the app's ports come from the plan, after this server started — so any port
       // of this machine, minus the engine's own API. Semicolons are Playwright MCP's separator.
-      expect(pairs('--allowed-origins')).toBe('http://127.0.0.1:*;http://localhost:*');
+      expect(pairs('--allowed-origins')).toBe(
+        'http://127.0.0.1:*;http://localhost:*;https://apis.google.com',
+      );
       const engine = new URL(uiOn().apiUrl).port;
       expect(pairs('--blocked-origins')).toBe(
         `http://127.0.0.1:${engine};http://localhost:${engine};http://127.0.0.1:5180;http://localhost:5180`,
@@ -280,6 +289,17 @@ describe('writeRunFiles', () => {
       expect(allow).not.toContain('mcp__jarvis__approve');
     });
 
+    // ADR-0031: third-party plugins carry hooks and prompts the next run starts with.
+    it('denies the worker writing the vendor plugins, even before one exists', async () => {
+      await writeRunFiles(runDir, specOf(), ctxOf({ vendorPluginsDir: '/home/o/.jarvis/plugins' }));
+      expect(permissions().deny).toEqual(
+        expect.arrayContaining([
+          'Edit(//home/o/.jarvis/plugins/**)',
+          'Write(//home/o/.jarvis/plugins/**)',
+        ]),
+      );
+    });
+
     // ADR-0025: the owner's skills and subagents are the agent's own instructions.
     it('denies the worker writing the owner plugin, even before it exists', async () => {
       await writeRunFiles(runDir, specOf(), ctxOf({ ownerPluginDir: '/home/o/.jarvis/plugin' }));
@@ -287,6 +307,21 @@ describe('writeRunFiles', () => {
         expect.arrayContaining([
           'Edit(//home/o/.jarvis/plugin/**)',
           'Write(//home/o/.jarvis/plugin/**)',
+        ]),
+      );
+    });
+
+    // ATT-19: the owner's attachments are input, not something a run may change.
+    it('denies the worker writing the attachments directory', async () => {
+      await writeRunFiles(
+        runDir,
+        specOf(),
+        ctxOf({ attachmentsDir: '/home/o/.jarvis/attachments' }),
+      );
+      expect(permissions().deny).toEqual(
+        expect.arrayContaining([
+          'Edit(//home/o/.jarvis/attachments/**)',
+          'Write(//home/o/.jarvis/attachments/**)',
         ]),
       );
     });

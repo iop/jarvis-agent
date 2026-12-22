@@ -1,43 +1,107 @@
+/* The sidebar thread list (GR-4..6): fixed controls on top, one scrolling list below. */
 .list {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-2);
   min-height: 0;
-  padding: var(--space-4);
-  overflow-y: auto;
-  background: var(--color-surface);
-  background-image: var(--glass-highlight);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-  backdrop-filter: var(--glass-blur);
 }
 
 .top {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) 0;
 }
 
-.newThread {
-  display: inline-flex;
+.toolbar {
+  display: flex;
+  gap: var(--space-1);
   align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  min-height: 2.25rem;
-  padding: var(--space-2) var(--space-3);
-  color: var(--color-accent-contrast);
-  font-weight: var(--font-weight-semibold);
-  text-align: center;
-  text-decoration: none;
-  background: var(--color-accent);
-  border-radius: var(--radius-sm);
+}
+
+.search {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.searchIcon {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: var(--space-2);
+  color: var(--color-text-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  height: 2rem;
+  padding: 0 var(--space-2) 0 2rem;
+  color: var(--color-text-1);
+  font-size: var(--font-size-sm);
+  background: var(--surface-hover);
+  border: 0;
+  border-radius: var(--radius-control);
+  box-shadow: none;
   transition: background-color var(--duration-base) var(--ease-out);
 }
 
-.newThread:hover {
-  color: var(--color-accent-contrast);
-  background: var(--color-accent-hover);
+.searchInput:hover {
+  background: var(--surface-chip);
+}
+
+.searchInput::placeholder {
+  color: var(--color-text-muted);
+}
+
+.searchInput:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -1px;
+}
+
+.filterButton,
+.newThread {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  color: var(--color-text-muted);
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  transition:
+    color var(--duration-base) var(--ease-out),
+    background-color var(--duration-base) var(--ease-out);
+}
+
+.filterButton:focus-visible,
+.newThread:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.filterButton:hover,
+.newThread:hover,
+.filterButton[aria-expanded='true'] {
+  color: var(--color-text-strong);
+  background: var(--surface-hover);
+}
+
+/* A filter is on: a bar under the icon, plus the "Filter: …" line below. */
+.filterButton[data-active]::after {
+  position: absolute;
+  inset-block-end: var(--space-1);
+  inset-inline: var(--space-2);
+  height: 2px;
+  background: var(--color-bar);
+  border-radius: 1px;
+  content: '';
 }
 
 .filters {
@@ -47,27 +111,138 @@
 }
 
 .filter {
-  padding: 0.125rem var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-text-muted);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
-  color: var(--color-text-muted);
-  cursor: pointer;
   background: transparent;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-line-2);
   border-radius: var(--radius-pill);
 }
 
 .filter[aria-pressed='true'] {
-  font-weight: 600;
-  color: var(--color-text);
-  background: var(--color-accent-subtle);
-  border-color: var(--color-accent);
+  color: var(--color-text-strong);
+  font-weight: var(--font-weight-semibold);
+  background: var(--surface-selected);
+  border-color: transparent;
+}
+
+.activeFilter {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.clear {
+  padding: 0;
+  color: var(--color-text-2);
+  font-size: inherit;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+}
+
+.scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  padding: var(--space-1) var(--space-2) var(--space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .empty {
   margin: 0;
-  font-size: var(--font-size-sm);
+  padding-inline: var(--space-3);
   color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* Groups are split by a rule and air, so it is always clear where one ends (GR-5). */
+.group + .group {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line-2);
+}
+
+/* The heading stays in view while its group scrolls under it. */
+.groupHead {
+  position: sticky;
+  top: calc(-1 * var(--space-1));
+  z-index: 1;
+  margin: 0;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-caps);
+  text-transform: uppercase;
+  background: var(--color-window);
+}
+
+.groupLabel,
+.groupToggle {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text-2);
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  text-transform: inherit;
+}
+
+/* Each group carries its own colour; Settled has its chevron instead. */
+.groupLabel::before {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  background: var(--color-idle);
+  border-radius: 50%;
+  content: '';
+}
+
+.group[data-group='waiting'] .groupLabel::before {
+  background: var(--color-wait);
+}
+
+.group[data-group='working'] .groupLabel::before {
+  background: var(--color-live);
+}
+
+.groupToggle {
+  background: var(--color-window);
+  border: 0;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: background-color var(--duration-base) var(--ease-out);
+}
+
+.groupToggle:hover {
+  background: var(--surface-hover);
+}
+
+/* The count is a small pill at the right edge, in the column of the row times. */
+.count {
+  min-width: 1.5rem;
+  padding: 0 var(--space-2);
+  margin-inline-start: auto;
+  color: var(--color-text-2);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  text-align: center;
+  background: var(--surface-chip);
+  border-radius: var(--radius-pill);
 }
 
 .rows {
@@ -79,79 +254,170 @@
   list-style: none;
 }
 
+.item {
+  position: relative;
+}
+
+/* A hairline between threads, inset to the row text, so neighbours do not run together. */
+.item + .item::before {
+  position: absolute;
+  inset-block-start: calc(-0.5 * var(--space-1) - 0.5px);
+  inset-inline: var(--space-3);
+  height: 1px;
+  background: var(--color-line);
+  content: '';
+}
+
 .row {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-  color: var(--color-text);
+  min-width: 0;
+  padding: var(--space-3);
+  color: var(--color-text-1);
   text-decoration: none;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  transition: background-color var(--duration-fast) var(--ease-out);
+  border-radius: var(--radius-control);
+  transition: background-color var(--duration-base) var(--ease-out);
 }
 
 .row:hover {
-  color: var(--color-text);
-  background: var(--color-surface-hover);
+  color: var(--color-text-1);
+  background: var(--surface-hover);
 }
 
 .row[aria-current='page'] {
-  background: var(--color-accent-subtle);
-  border-color: var(--color-accent);
+  background: var(--surface-selected);
 }
 
-.title {
-  font-weight: var(--font-weight-medium);
+.line1,
+.line3 {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.badge {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  font-size: var(--font-size-xs);
+  line-height: 1;
+  font-weight: var(--font-weight-semibold);
+  border-radius: 4px;
+}
+
+.repo {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
+.time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.line1 .title {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-text-1);
+}
+
+.title {
+  overflow: hidden;
   font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.state {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
+  margin-inline-start: auto;
+  color: var(--color-text-2);
+  white-space: nowrap;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  background: var(--color-text-muted);
+  border-radius: 50%;
 }
 
 .waiting {
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--color-warning);
+  color: var(--color-wait);
+  font-weight: var(--font-weight-semibold);
 }
 
-.item {
-  position: relative;
+.waiting .dot {
+  background: var(--color-wait);
 }
 
-/* Sits over the row's right edge; shown on hover and keyboard focus so the list stays calm. */
+.working .dot {
+  background: var(--color-live);
+  box-shadow: var(--glow-live);
+}
+
+.settled .dot {
+  background: var(--color-ok);
+}
+
+.more {
+  margin: var(--space-1) var(--space-2);
+  padding: 0;
+  color: var(--color-text-2);
+  font-size: var(--font-size-xs);
+  text-decoration: underline;
+  background: none;
+  border: 0;
+}
+
+/* Sits over the row's top-right corner; shown on hover and keyboard focus so the list stays calm. */
 .archive {
   position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
+  inset-block-end: var(--space-2);
+  inset-inline-end: var(--space-2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: var(--space-1);
-  color: var(--color-text-muted);
-  cursor: pointer;
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  color: var(--color-text-2);
+  background: var(--color-window);
+  border: 1px solid var(--color-line-2);
+  border-radius: var(--radius-control);
   opacity: 0;
   transition: opacity var(--duration-fast) var(--ease-out);
 }
 
 .item:hover .archive,
+.item:focus-within .archive,
 .archive:focus-visible {
   opacity: 1;
 }
 
 .archive:hover {
-  color: var(--color-text);
+  color: var(--color-text-strong);
 }
 
 .archive:disabled {

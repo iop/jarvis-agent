@@ -1,12 +1,15 @@
 import type { ModelUsage, TokenUsage } from '@jarvis/shared';
 import type { RunEventBody } from '../../application/index.js';
-import type { RunOutcome } from '../../domain/index.js';
+import type { RunOutcome, SubscriptionLimits, SubscriptionWindow } from '../../domain/index.js';
 
 /** One thing found in a stream-json line. A `result` line yields all three kinds. */
 export type ParsedLine =
   | { readonly type: 'event'; readonly body: RunEventBody }
   | { readonly type: 'session'; readonly sessionId: string }
-  | { readonly type: 'outcome'; readonly outcome: RunOutcome };
+  | { readonly type: 'outcome'; readonly outcome: RunOutcome }
+  /** An assistant message's usage, keyed by message id (one message spans several lines). */
+  | { readonly type: 'usage'; readonly messageId: string; readonly usage: TokenUsage }
+  | { readonly type: 'subscription_limits'; readonly snapshot: SubscriptionLimits };
 
 export const TOOL_RESULT_LIMIT = 64 * 1024;
 const TRUNCATED_MARKER = '\n[truncated]';
@@ -172,8 +175,44 @@ function parseResult(line: Json, parent: { parentToolUseId?: string }): ParsedLi
   return out;
 }
 
+function windowOf(value: unknown, fallbackResetsAt?: unknown): SubscriptionWindow | null {
+  if (!isObject(value)) return null;
+  const utilization = value['utilization'];
+  const resetsAt = value['resetsAt'] ?? fallbackResetsAt;
+  if (typeof utilization !== 'number' || !Number.isFinite(utilization) || utilization < 0) {
+    return null;
+  }
+  if (typeof resetsAt !== 'number' || !Number.isFinite(resetsAt) || resetsAt <= 0) return null;
+  return {
+    utilization,
+    resetsAt: new Date(resetsAt * 1000).toISOString(),
+    status: str(value['status']) ?? 'unknown',
+  };
+}
+
+/** `rate_limit_event`: the subscription's windows; `observedAt` is stamped by whoever stores it. */
+function parseRateLimit(line: Json, observedAt: string): ParsedLine[] {
+  const info = isObject(line['rate_limit_info']) ? line['rate_limit_info'] : {};
+  const unified = isObject(info['unifiedWindows']) ? info['unifiedWindows'] : {};
+  let fiveHour = windowOf(unified['five_hour']);
+  let sevenDay = windowOf(unified['seven_day']);
+  // Without `unifiedWindows` the top level describes the one window named by `rateLimitType`.
+  const type = str(info['rateLimitType']);
+  const single = (): SubscriptionWindow | null =>
+    windowOf(
+      { utilization: info['utilization'], resetsAt: info['resetsAt'], status: info['status'] },
+      info['resetsAt'],
+    );
+  if (fiveHour === null && type === 'five_hour') fiveHour = single();
+  if (sevenDay === null && type === 'seven_day') sevenDay = single();
+  if (fiveHour === null && sevenDay === null) {
+    return [event({ kind: 'system', payload: { subtype: 'rate_limit_event' } })];
+  }
+  return [{ type: 'subscription_limits', snapshot: { fiveHour, sevenDay, observedAt } }];
+}
+
 /** Normalises one stream-json line. Never throws: unknown or broken lines become `system` events. */
-export function parseLine(raw: string): ParsedLine[] {
+export function parseLine(raw: string, now: () => Date = () => new Date()): ParsedLine[] {
   let line: unknown;
   try {
     line = JSON.parse(raw);
@@ -193,8 +232,18 @@ export function parseLine(raw: string): ParsedLine[] {
 
   switch (type) {
     case 'assistant':
-    case 'user':
-      return parseMessage(line, parent);
+    case 'user': {
+      const out = parseMessage(line, parent);
+      if (type === 'assistant' && isObject(line['message'])) {
+        const messageId = str(line['message']['id']);
+        if (messageId !== undefined && isObject(line['message']['usage'])) {
+          out.push({ type: 'usage', messageId, usage: usageOf(line['message']['usage']) });
+        }
+      }
+      return out;
+    }
+    case 'rate_limit_event':
+      return parseRateLimit(line, now().toISOString());
     case 'result':
       return parseResult(line, parent);
     case 'system': {

@@ -3,11 +3,12 @@ import type { Message } from '../../domain/index.js';
 
 /**
  * A stored message as the wire shape. Bodies are written by the use cases in exactly the shapes
- * `MessageDto` describes (see `BodyOf`), so the mapping only adds the envelope; the one body that
- * grew a field later, the owner message `source`, gets its default here.
+ * `MessageDto` describes (see `BodyOf`), so the mapping only adds the envelope; the owner message
+ * fields that came later (`source`, `attachments`) get their defaults here.
  */
 export function toMessageDto(message: Message): MessageDto {
-  const body = message.kind === 'owner' ? { source: 'owner', ...message.body } : message.body;
+  const body =
+    message.kind === 'owner' ? { source: 'owner', attachments: [], ...message.body } : message.body;
   return {
     id: message.id,
     threadId: message.threadId,

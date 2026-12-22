@@ -54,6 +54,35 @@ describe('buildRunArgs', () => {
     });
   });
 
+  describe('vendor plugins (ADR-0031)', () => {
+    const pluginDirs = (args: string[]) =>
+      args.flatMap((arg, i) => (arg === '--plugin-dir' ? [args[i + 1]] : []));
+
+    it.each([
+      ['dispatcher', specOf({ role: 'dispatcher' })],
+      ['worker', specOf({ role: 'worker' })],
+      ['ui_check', specOf({ taskKind: 'ui_check' })],
+    ])('are loaded after the owner plugin for a %s run', (_role, spec) => {
+      const withVendor = {
+        ...ctx,
+        ownerPluginDir: '/home/.jarvis/plugin',
+        ownerPluginPresent: true,
+        vendorPluginDirs: ['/home/.jarvis/plugins/ponytail'],
+      };
+      expect(pluginDirs(buildRunArgs(spec, withVendor))).toEqual([
+        '/repo/agent',
+        '/home/.jarvis/plugin',
+        '/home/.jarvis/plugins/ponytail',
+      ]);
+    });
+
+    it('add nothing when none is installed', () => {
+      expect(pluginDirs(buildRunArgs(specOf(), { ...ctx, vendorPluginDirs: [] }))).toEqual([
+        '/repo/agent',
+      ]);
+    });
+  });
+
   // A ui_check run's working directory is the pull request's head. `project` and `local` would
   // read `.claude/settings.json` from that tree: it cannot widen permissions (project `allow`
   // rules wait for workspace trust, which a task worktree never has), but its `deny` and `ask`
@@ -94,6 +123,45 @@ describe('buildRunArgs', () => {
     );
   });
 
+  describe('research worker (docs/specs/research-tasks.md, RT-10)', () => {
+    const args = buildRunArgs(specOf({ taskKind: 'research' }), ctx);
+    const denied = valueOf(args, '--disallowedTools')?.split(',') ?? [];
+
+    it('has no shell and no editor, so it cannot edit, commit, push, run checks or use gh', () => {
+      expect(denied).toEqual(expect.arrayContaining(['Bash', 'Edit', 'NotebookEdit']));
+    });
+
+    it('may not write inside its working directory, but may write elsewhere (result.md)', () => {
+      expect(denied).toContain('Write(//home/worktrees/T-1/**)');
+      expect(denied).not.toContain('Write');
+    });
+
+    it('is told no way to open a PR, comment on one or spec, and has no browser', () => {
+      expect(denied).toEqual(
+        expect.arrayContaining([
+          'mcp__jarvis__open_pr',
+          'mcp__jarvis__comment_on_pr',
+          'mcp__jarvis__submit_spec_for_approval',
+          'mcp__jarvis__start_dev_server',
+          'mcp__playwright',
+        ]),
+      );
+    });
+
+    it('keeps the web and the memory tools, and reads project settings like a build task', () => {
+      expect(denied).not.toContain('WebSearch');
+      expect(denied).not.toContain('WebFetch');
+      expect(denied).not.toContain('mcp__jarvis__note_insight');
+      expect(valueOf(args, '--setting-sources')).toBe('project,local');
+      expect(args).not.toContain('--allowedTools');
+    });
+
+    it('is not a dispatcher-style allow list: only workers get the restriction', () => {
+      const dispatcher = buildRunArgs(specOf({ role: 'dispatcher', taskKind: 'research' }), ctx);
+      expect(valueOf(dispatcher, '--disallowedTools')).not.toContain('mcp__jarvis__open_pr');
+    });
+  });
+
   it('dispatcher: reads files and the web without asking', () => {
     const allowed = valueOf(buildRunArgs(specOf({ role: 'dispatcher' }), ctx), '--allowedTools');
     expect(allowed?.split(',')).toEqual(
@@ -101,11 +169,22 @@ describe('buildRunArgs', () => {
     );
   });
 
-  it('build worker: no tool restrictions, no resume by default', () => {
+  it('build worker: only the run statistics are hidden, no resume by default', () => {
     const args = buildRunArgs(specOf(), ctx);
     expect(args).not.toContain('--resume');
     expect(args).not.toContain('--allowedTools');
-    expect(args).not.toContain('--disallowedTools');
+    expect(valueOf(args, '--disallowedTools')).toBe(
+      'mcp__jarvis__task_stats,mcp__jarvis__period_stats',
+    );
+  });
+
+  it('hides the run statistics from build and ui_check workers, not from research (ADR-0034, AC3)', () => {
+    const stats = ['mcp__jarvis__task_stats', 'mcp__jarvis__period_stats'];
+    const denied = (taskKind: 'build' | 'ui_check' | 'research') =>
+      valueOf(buildRunArgs(specOf({ taskKind }), ctx), '--disallowedTools')?.split(',') ?? [];
+    expect(denied('build')).toEqual(expect.arrayContaining(stats));
+    expect(denied('ui_check')).toEqual(expect.arrayContaining(stats));
+    for (const tool of stats) expect(denied('research')).not.toContain(tool);
   });
 
   it('resumes the session when an id is known', () => {

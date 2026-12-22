@@ -124,4 +124,9 @@ export interface CodeHost {
    * answer; the caller then counts it as no evidence.
    */
   hasCiWorkflow(branch: string, repo?: RepoTarget): Promise<boolean>;
+  /**
+   * Whether the engine's token may push to the repo, asked before a build task starts. `false` only when
+   * the host refuses; rejects when it cannot answer.
+   */
+  canPush(repo?: RepoTarget): Promise<boolean>;
 }

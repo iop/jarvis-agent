@@ -50,6 +50,23 @@ export interface UsageAggregate {
   readonly total: UsageFigures;
 }
 
+/**
+ * Failed tool calls of one run and tool (ADR-0034): `errors` counts `tool_result` rows with `isError`;
+ * `refusals` counts, by reason code, the `{"ok": false, "reason": "<code>"}` answers of Jarvis tools.
+ * Never carries any result content.
+ */
+export interface ToolFailure {
+  readonly runId: string;
+  readonly tool: string;
+  readonly errors: number;
+  readonly refusals: Readonly<Record<string, number>>;
+}
+
+/** The reason code of a refused Jarvis tool answer; anything else is not a code. */
+export const JARVIS_REFUSAL_REASON = /"reason"\s*:\s*"([a-z_]{1,40})"/;
+export const JARVIS_REFUSAL_OK = /"ok"\s*:\s*false/;
+export const JARVIS_TOOL_PREFIX = 'mcp__jarvis__';
+
 export interface RunRepository {
   get(id: string): Promise<Run | null>;
   save(run: Run): Promise<void>;
@@ -77,6 +94,11 @@ export interface RunRepository {
    * model (unnesting `model_usage`). Day rows are oldest first, the others most expensive first.
    */
   usageReport(window: UsageWindow, groupBy: UsageGroupBy): Promise<UsageAggregate>;
+  /**
+   * The distinct model ids runs recorded in `model_usage` (what the CLI resolved an alias to), the most
+   * recently used first, at most `limit`.
+   */
+  recentModelIds(limit: number): Promise<readonly string[]>;
   /** The newest event of the run, if it produced any (stall detection, DSP-09). */
   lastEvent(runId: string): Promise<RunEvent | null>;
   /** The newest events of the run whose kind is one of `kinds`, newest first, at most `limit`. */
@@ -87,6 +109,16 @@ export interface RunRepository {
   ): Promise<readonly RunEvent[]>;
   /** Events of the run with `seq` greater than `afterSeq` (all when omitted), in `seq` order. */
   events(runId: string, afterSeq?: number): Promise<readonly RunEvent[]>;
+  /**
+   * Per run, in `seq` order: the `tool_use` events of `RUN_STEP_TOOLS` and the `tool_result` events
+   * that answer them, with `content` emptied (it can be huge). Runs without any are absent.
+   */
+  stepEvents(runIds: readonly string[]): Promise<ReadonlyMap<string, readonly RunEvent[]>>;
+  /**
+   * ADR-0034: per run and tool, the failed tool calls of `runIds`, aggregated in the database so no
+   * result content is loaded. Pairs without an error or a refusal are absent.
+   */
+  toolFailures(runIds: readonly string[]): Promise<readonly ToolFailure[]>;
   /** Store an event under the run's next `seq` (0, 1, 2, ...) and return it. */
   appendEvent(runId: string, body: RunEventBody, at: IsoTime): Promise<RunEvent>;
 }

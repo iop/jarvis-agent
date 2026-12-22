@@ -32,6 +32,11 @@ function stopOnSignal(container: Container, timers: { current: RunningTimers | u
     if (stopping) return;
     stopping = true;
     process.stdout.write(`${signal} received, shutting down\n`);
+    // A last resort below systemd's stop timeout: never let a hung close end in SIGKILL.
+    setTimeout(() => {
+      process.stderr.write('Shutdown took over 15 s; exiting anyway\n');
+      process.exit(1);
+    }, 15_000).unref();
     (timers.current?.stop() ?? Promise.resolve())
       .then(() => container.close())
       .then(

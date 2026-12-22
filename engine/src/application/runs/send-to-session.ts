@@ -1,4 +1,4 @@
-import { isTerminal } from '../../domain/index.js';
+import { acceptsFollowUp } from '../../domain/index.js';
 import { ForbiddenError, NotFoundError } from '../errors.js';
 import type { TaskDeps } from '../tasks/deps.js';
 import { transact } from '../transaction.js';
@@ -28,7 +28,7 @@ export class SendToSession {
       }
       const task = await tx.tasks.get(session.taskId);
       if (task === null) throw new NotFoundError('task', session.taskId);
-      if (isTerminal(task.stage)) {
+      if (!acceptsFollowUp(task)) {
         throw new ForbiddenError(`task ${task.id} is ${task.stage}; it takes no more input`);
       }
       const message = await this.deps.messages.postOwner(tx, outbox, {

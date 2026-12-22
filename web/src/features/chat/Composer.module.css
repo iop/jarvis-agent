@@ -1,69 +1,44 @@
+/* GR-12: a raised box, 640 px at most, centred in the main column. */
 .composer {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-4) var(--space-6) var(--space-5);
-  border-top: 1px solid var(--color-border);
+  width: 100%;
+  max-width: 640px;
+  padding: var(--space-3) var(--space-5) var(--space-5);
+  margin-inline: auto;
 }
 
 .large {
-  width: 100%;
-  max-width: 44rem;
-  padding: var(--space-5);
-  background: var(--color-surface);
-  background-image: var(--glass-highlight);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  backdrop-filter: var(--glass-blur);
-  box-shadow:
-    var(--shadow-card),
-    0 0 48px var(--color-glow-soft);
+  padding-inline: 0;
 }
 
-/* The frame looks like one input: field on top, toolbar (hint left, Send right) under it. */
-.field {
+.box {
   display: flex;
   flex-direction: column;
-  background: var(--color-surface-muted);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  transition:
-    border-color var(--duration-base) var(--ease-out),
-    box-shadow var(--duration-base) var(--ease-out);
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-2) var(--space-4);
+  background: var(--surface-input);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-window);
+  box-shadow: var(--shadow-card);
 }
 
-.field:hover {
-  border-color: var(--color-border-strong);
-}
-
-.field:focus-within {
-  border-color: var(--color-accent);
-  box-shadow: var(--ring);
-}
-
-.fieldDisabled {
-  cursor: not-allowed;
-  opacity: 0.6;
+.box:focus-within {
+  border-color: var(--color-line-3);
+  box-shadow: 0 0 0 3px var(--color-ring);
 }
 
 .input {
-  /* Grows with the text (where supported) up to max-height, then scrolls. */
-  field-sizing: content;
-  min-height: 2.75rem;
-  max-height: 12rem;
-  padding: var(--space-3) var(--space-4) var(--space-1);
+  width: 100%;
+  padding: 0;
   font: inherit;
-  line-height: var(--line-height);
+  font-size: var(--font-size-sm);
   color: var(--color-text);
   resize: none;
-  background: transparent;
+  background: none;
   border: 0;
   outline: none;
-}
-
-.large .input {
-  min-height: 7.5rem;
-  max-height: 20rem;
 }
 
 .input::placeholder {
@@ -72,15 +47,51 @@
 
 .input:disabled {
   cursor: not-allowed;
+  opacity: 0.6;
 }
 
-.toolbar {
+.bar {
   display: flex;
-  gap: var(--space-3);
+  gap: var(--space-2);
   align-items: center;
-  justify-content: flex-end;
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
-  cursor: text;
+}
+
+/* The hint takes the free space on one line, ellipsised; the full text is in its title. */
+.bar .hint {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attach {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-pill);
+}
+
+.attach:hover:not(:disabled) {
+  color: var(--color-text-1);
+  background: var(--surface-hover);
+}
+
+.attach:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.attach:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
 }
 
 .langs {
@@ -96,17 +107,18 @@
   cursor: pointer;
   background: transparent;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
 }
 
 .lang:hover:not(:disabled),
 .lang[aria-pressed='true'] {
-  color: var(--color-accent);
+  color: var(--color-text-1);
+  background: var(--surface-hover);
 }
 
 .lang:focus-visible {
-  outline: none;
-  box-shadow: var(--ring);
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .lang:disabled {
@@ -125,22 +137,23 @@
   cursor: pointer;
   background: transparent;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   transition: color var(--duration-base) var(--ease-out);
 }
 
 .mic:hover:not(:disabled) {
-  color: var(--color-accent);
+  color: var(--color-text-1);
+  background: var(--surface-hover);
 }
 
 /* Recording: red, and the label reads "Stop dictation" (not colour alone). */
 .mic[aria-pressed='true'] {
-  color: var(--color-danger);
+  color: var(--color-bad);
 }
 
 .mic:focus-visible {
-  outline: none;
-  box-shadow: var(--ring);
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .mic:disabled {
@@ -155,44 +168,33 @@
 }
 
 .send {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
+  display: inline-grid;
   flex: none;
-  min-height: 2.25rem;
-  padding: var(--space-1) var(--space-4);
-  font: inherit;
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-accent-contrast);
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  color: var(--color-on-primary);
   cursor: pointer;
-  background: var(--color-accent);
+  background: var(--surface-primary);
   border: 0;
-  border-radius: var(--radius-sm);
-  transition: background-color var(--duration-base) var(--ease-out);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-button);
+  transition: opacity var(--duration-fast) var(--ease-out);
 }
 
 .send:focus-visible {
-  outline: none;
-  box-shadow: var(--ring);
-}
-
-.send:hover:not(:disabled) {
-  background: var(--color-accent-hover);
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .send:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: 0.4;
 }
 
+.hint,
 .thinking {
   margin: 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-}
-
-.hint {
-  margin: 0 auto 0 0;
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
 }
@@ -201,16 +203,73 @@
   padding: var(--space-2) var(--space-3);
   margin: 0;
   font-size: var(--font-size-sm);
-  color: var(--color-danger);
-  background: var(--color-danger-bg);
-  border-radius: var(--radius-sm);
+  color: var(--color-bad);
+  border: 1px solid currentcolor;
+  border-radius: var(--radius-control);
 }
 
 .note {
   padding: var(--space-2) var(--space-3);
   margin: 0;
   font-size: var(--font-size-sm);
-  color: var(--color-warning);
-  background: var(--color-warning-bg);
-  border-radius: var(--radius-sm);
+  color: var(--color-wait);
+  border: 1px solid var(--color-line-warn);
+  border-radius: var(--radius-control);
+}
+
+/* A narrow box lets the hint wrap above the controls instead of shrinking to nothing. */
+@media (max-width: 30rem) {
+  .bar {
+    flex-wrap: wrap;
+  }
+
+  .bar .hint {
+    flex: 1 0 100%;
+    white-space: normal;
+  }
+}
+
+/*
+ * MB-7: full width with small side margins, a 16 px field (iOS does not zoom on focus), no key hint,
+ * the model selector on the left and the send button on the right of one row. A queue note (DSP-10)
+ * is not a key hint, so it stays, on a row of its own.
+ */
+@media (max-width: 719px) {
+  .composer {
+    max-width: none;
+    padding: var(--space-2) var(--space-3) var(--space-3);
+  }
+
+  .large {
+    padding-inline: 0;
+  }
+
+  .input {
+    font-size: 1rem;
+  }
+
+  .bar {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .bar .hint {
+    display: none;
+  }
+
+  .bar .hint[data-queue] {
+    display: block;
+    flex: 1 0 100%;
+    white-space: normal;
+  }
+
+  .attach,
+  .send {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .send {
+    margin-inline-start: auto;
+  }
 }

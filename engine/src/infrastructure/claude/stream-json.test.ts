@@ -258,6 +258,82 @@ describe('parseLine', () => {
     expect(finishRun(run, outcome.outcome, run.startedAt).stopReason).toBe('rate_limited');
   });
 
+  it('rate_limit_event becomes a subscription snapshot, not a feed event', () => {
+    const raw = {
+      type: 'rate_limit_event',
+      rate_limit_info: {
+        status: 'allowed',
+        resetsAt: 1796178600,
+        rateLimitType: 'five_hour',
+        overageStatus: 'rejected',
+        overageDisabledReason: 'org_level_disabled',
+        isUsingOverage: false,
+        unifiedWindows: {
+          five_hour: { utilization: 0.45, resetsAt: 1796178600, status: 'allowed' },
+          seven_day: { utilization: 0.27, resetsAt: 1796590800, status: 'allowed' },
+        },
+      },
+      uuid: 'u',
+      session_id: 's',
+    };
+    const lines = parseLine(JSON.stringify(raw), () => new Date('2026-12-01T10:00:00.000Z'));
+    expect(lines).toEqual([
+      {
+        type: 'subscription_limits',
+        snapshot: {
+          fiveHour: { utilization: 0.45, resetsAt: '2026-12-02T02:30:00.000Z', status: 'allowed' },
+          sevenDay: { utilization: 0.27, resetsAt: '2026-12-06T21:00:00.000Z', status: 'allowed' },
+          observedAt: '2026-12-01T10:00:00.000Z',
+        },
+      },
+    ]);
+  });
+
+  it('rate_limit_event without unifiedWindows uses the top-level window; junk stays a system event', () => {
+    const lines = parse({
+      type: 'rate_limit_event',
+      rate_limit_info: {
+        status: 'allowed_warning',
+        resetsAt: 1796590800,
+        rateLimitType: 'seven_day',
+        utilization: 0.9,
+      },
+    });
+    expect(lines).toMatchObject([
+      {
+        type: 'subscription_limits',
+        snapshot: { fiveHour: null, sevenDay: { utilization: 0.9, status: 'allowed_warning' } },
+      },
+    ]);
+    expect(
+      events(parse({ type: 'rate_limit_event', rate_limit_info: { unifiedWindows: 3 } })),
+    ).toHaveLength(1);
+  });
+
+  it('an assistant line yields its message usage keyed by message id', () => {
+    const lines = parse({
+      type: 'assistant',
+      message: {
+        id: 'msg_1',
+        content: [{ type: 'text', text: 'hi' }],
+        usage: {
+          input_tokens: 3,
+          output_tokens: 7,
+          cache_read_input_tokens: 100,
+          cache_creation_input_tokens: 20,
+        },
+      },
+    });
+    expect(lines.filter((l) => l.type === 'usage')).toEqual([
+      {
+        type: 'usage',
+        messageId: 'msg_1',
+        usage: { input: 3, output: 7, cacheRead: 100, cacheWrite: 20 },
+      },
+    ]);
+    expect(parse({ type: 'assistant', message: { content: [], usage: {} } })).toEqual([]);
+  });
+
   it('unknown or broken lines become system events and never throw', () => {
     expect(events(parse({ type: 'rate_limit_event' }))).toEqual([
       { kind: 'system', payload: { subtype: 'rate_limit_event' } },

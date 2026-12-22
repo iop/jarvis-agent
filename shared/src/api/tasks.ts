@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { CounterSchema, IsoDateSchema, TaskIdSchema } from '../common.js';
-import { TaskModelSchema, TaskStageSchema, WaitingForSchema, type TaskStage } from '../enums.js';
+import {
+  TaskKindSchema,
+  TaskModelSchema,
+  TaskStageSchema,
+  WaitingForSchema,
+  type TaskStage,
+} from '../enums.js';
 import { RunDtoSchema } from './sessions.js';
 
 export const ArtifactNameSchema = z.enum([
@@ -37,6 +43,8 @@ export const TaskDtoSchema = z.object({
   id: TaskIdSchema,
   threadId: z.string(),
   title: z.string(),
+  /** What the task is for; a `research` task shows only Intake, Researching and Done. */
+  kind: TaskKindSchema,
   stage: TaskStageSchema,
   /** The task's worker is running right now. In `PR Open` the UI shows it as `Thinking`. */
   working: z.boolean(),

@@ -68,6 +68,13 @@ function stubUsage(overrides: Record<string, unknown> = {}) {
 const lastUrl = (spy: ReturnType<typeof stubFetch>) => String(spy.mock.calls.at(-1)?.[0]);
 
 describe('UsagePage', () => {
+  it("offers Reset next to today's usage (LIM-04)", async () => {
+    stubUsage();
+    renderWithProviders(<UsagePage />);
+    const budget = await screen.findByRole('region', { name: 'Daily budget' });
+    expect(await within(budget).findByRole('button', { name: 'Reset' })).toBeInTheDocument();
+  });
+
   it('renders rows, the total and stop reasons as text badges', async () => {
     stubUsage();
     renderWithProviders(<UsagePage />);

@@ -7,6 +7,21 @@ const account = (login: string): GitHubAccountLookup => ({
 });
 
 describe('AllowedRepoResolver', () => {
+  it('reads a live config: an entry added after construction resolves without a restart', async () => {
+    let current = { allow: [] as string[], allowOwnerRepos: false, allowSelf: false };
+    const resolver = new AllowedRepoResolver(() => current, account('someone-else'), null);
+    await expect(resolver.resolve('burnjohn/quick-blog')).rejects.toBeInstanceOf(
+      RepoNotAllowedError,
+    );
+
+    current = { ...current, allow: ['burnjohn/quick-blog'] };
+
+    await expect(resolver.resolve('burnjohn/quick-blog')).resolves.toMatchObject({
+      owner: 'burnjohn',
+      repo: 'quick-blog',
+    });
+  });
+
   it('resolves a repo listed in repos.allow', async () => {
     const resolver = new AllowedRepoResolver(
       { allow: ['owner/name'], allowOwnerRepos: false, allowSelf: false },

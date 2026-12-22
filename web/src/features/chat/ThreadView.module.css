@@ -3,137 +3,59 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  height: 100%;
   overflow: hidden;
-  background: var(--color-surface);
-  background-image: var(--glass-highlight);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-  backdrop-filter: var(--glass-blur);
-}
-
-.header {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  align-items: center;
-  padding: var(--space-4) var(--space-6);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.title {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-semibold);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.link {
-  color: var(--color-accent);
 }
 
 .feed {
-  display: flex;
   flex: 1;
-  flex-direction: column;
-  gap: var(--space-4);
   min-height: 0;
-  padding: var(--space-6);
+  padding: var(--space-5) var(--space-5) var(--space-4);
   overflow-y: auto;
+  /* Scrolled text fades out under the header hairline instead of butting against it. Decorative only. */
+  background: transparent;
+  mask-image: linear-gradient(to bottom, transparent 0, black var(--space-5));
 }
 
-.menuWrap {
-  position: relative;
+/* Conversation column: 640 px at most, like the composer. */
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  width: 100%;
+  max-width: 640px;
+  margin-inline: auto;
 }
 
-.menuButton {
-  min-width: 2.25rem;
-  min-height: 2.25rem;
+/* GR-27: a pill above the composer while a card that needs the owner is out of view. */
+.pillSlot {
+  display: flex;
+  justify-content: center;
+  padding-block-start: var(--space-2);
+}
+
+.pill {
   padding: var(--space-1) var(--space-3);
   font: inherit;
-  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-on-primary);
+  white-space: nowrap;
   cursor: pointer;
-  background: var(--color-surface-raised);
-  background-image: var(--glass-highlight);
-  backdrop-filter: var(--glass-blur);
-  box-shadow: var(--shadow-card);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-}
-
-.menu {
-  position: absolute;
-  right: 0;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  min-width: 12rem;
-  padding: var(--space-1);
-  background: var(--color-surface-raised);
-  background-image: var(--glass-highlight);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-dialog);
-}
-
-.menu > * {
-  padding: var(--space-2) var(--space-3);
-  font: inherit;
-  color: var(--color-text);
-  text-align: left;
-  text-decoration: none;
-  cursor: pointer;
-  background: none;
+  background: var(--color-wait);
   border: 0;
-  border-radius: var(--radius-sm);
-}
-
-.menu > *:hover {
-  background: var(--color-surface-hover);
-}
-
-.menu > :disabled,
-.menu > [aria-disabled='true'] {
-  color: var(--color-text-muted);
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-/* The task waits for the owner's resume: same look as other "waiting for you" marks. */
-.held {
-  padding: 0 var(--space-2);
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--color-warning);
-  white-space: nowrap;
-  background: var(--color-warning-bg);
-  border: 1px solid currentcolor;
   border-radius: var(--radius-pill);
-}
-
-.model {
-  padding: var(--space-1) var(--space-2);
-  font: inherit;
-  font-size: var(--font-size-sm);
-  color: var(--color-text);
-  background: var(--color-surface);
-  background-image: var(--glass-highlight);
-  backdrop-filter: var(--glass-blur);
   box-shadow: var(--shadow-card);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
 }
 
-.archived {
-  padding: 0 var(--space-2);
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-  white-space: nowrap;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
+.pill:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* MB-8: a phone feed uses the width. */
+@media (max-width: 719px) {
+  .feed {
+    padding-inline: var(--space-3);
+  }
 }

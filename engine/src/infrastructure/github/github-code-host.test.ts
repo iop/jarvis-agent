@@ -611,6 +611,12 @@ describe('GitHubCodeHost.failedCheckLogs (ADR-0022)', () => {
     expect(h.fake.calls.some((c) => c.includes('/logs'))).toBe(false);
   });
 
+  it('ignores a failure that a later run of the same check replaced', async () => {
+    const h = host(runs([failed(6, { name: 'deploy' }), check(9, { name: 'deploy' })]));
+
+    expect(await h.host.failedCheckLogs(7, 'abc123')).toEqual([]);
+  });
+
   it('counts timed-out jobs as failed and ignores skipped ones', async () => {
     const host = withLogs(
       runs([failed(4, { conclusion: 'timed_out' }), check(5, { conclusion: 'skipped' })]),
@@ -688,5 +694,23 @@ describe('GitHubCodeHost.hasCiWorkflow (ADR-0022)', () => {
     await expect(
       host({ [PATH]: { status: 500, body: { message: 'boom' } } }).hasCiWorkflow('main'),
     ).rejects.toThrow();
+  });
+});
+
+describe('canPush', () => {
+  it.each([
+    [200, true],
+    [403, false],
+    [404, false],
+  ])('answers from the first request of a push: %i', async (status, expected) => {
+    const { host: github } = host({ 'GET /a/b.git/info/refs': { status, body: '' } });
+    await expect(github.canPush({ owner: 'a', name: 'b' })).resolves.toBe(expected);
+  });
+
+  it('rejects when GitHub has a bad day, without the token', async () => {
+    const { host: github } = host({ 'GET /a/b.git/info/refs': { status: 503, body: '' } });
+    await expect(github.canPush({ owner: 'a', name: 'b' })).rejects.toThrow(
+      /^GitHub answered HTTP 503$/,
+    );
   });
 });

@@ -1,0 +1,8 @@
+# Default gitleaks rules, plus the one fake token a test uses on purpose.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake Slack token in the redaction test: it checks that such a value is masked."
+targetRules = ["slack-legacy-workspace-token"]
+paths = ['''engine/src/infrastructure/config/redact\.test\.ts''']

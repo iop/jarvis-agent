@@ -1,20 +1,15 @@
 .header {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-5) var(--space-6);
-  background: var(--color-surface);
-  background-image: var(--glass-highlight);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
+  gap: var(--space-4);
+  min-width: 0;
 }
 
 .id {
   margin: 0;
   color: var(--color-text-muted);
   font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
 }
 
 .titleRow {
@@ -24,34 +19,57 @@
   gap: var(--space-3);
 }
 
+.kind {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-track);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
 .title {
-  margin: 0;
-  font-size: var(--font-size-xl);
-  font-weight: 650;
+  composes: title from '../../components/Page.module.css';
 }
 
 .facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-5);
+  composes: card from '../../components/Page.module.css';
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: var(--space-4) var(--space-5);
   margin: 0;
+  padding: var(--space-4) var(--space-5);
+}
+
+.facts div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 .facts dt {
   color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
 }
 
 .facts dd {
   margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-sm);
+}
+
+.facts code {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
 }
 
 .reason {
-  padding: var(--space-3);
-  color: var(--color-danger);
-  background: var(--color-danger-bg);
-  border: 1px solid var(--color-danger);
-  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-bad);
+  font-size: var(--font-size-sm);
+  background: var(--tint-bad);
+  border: 1px solid var(--color-bad);
+  border-radius: var(--radius-card);
 }
 
 .attempts {
@@ -70,22 +88,28 @@
 .actions button {
   padding: var(--space-1) var(--space-3);
   color: var(--color-text);
-  background: var(--color-surface-raised);
+  font-size: var(--font-size-sm);
+  background: transparent;
   font-weight: var(--font-weight-medium);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-line-3);
+  border-radius: var(--radius-control);
   cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.actions button:hover:not(:disabled) {
+  background: var(--surface-hover);
 }
 
 .actions button:disabled {
   color: var(--color-text-muted);
-  background: var(--color-surface-muted);
+  background: var(--surface-chip);
   cursor: not-allowed;
 }
 
 .actions .danger:not(:disabled) {
-  color: var(--color-danger);
-  border-color: var(--color-danger);
+  color: var(--color-bad);
+  border-color: var(--color-bad);
 }
 
 .hint {

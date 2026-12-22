@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-11
-decision-makers: ['Ivan Lapa'] # security review finding H1; drafted by Claude
+decision-makers: ['owner'] # security review finding H1; drafted by Claude
 scope:
   [
     'engine/src/presentation/http/{owner-guard,server}.ts',
@@ -42,6 +42,14 @@ with `mode: 'no-cors'`, which needs no preflight.
 3. **Exempt:** `/api/agent/*`, which authenticates with `Authorization: Bearer <run token>`.
 4. The web client sends `X-Jarvis-Owner: 1` on every request. Scripts that mutate the API (for
    example a cron calling `POST /api/threads`) must send it too.
+
+## Amendment (2026-12-22): one outside origin, `https://apis.google.com`
+
+Firebase's `signInWithPopup` loads a script from `apis.google.com` even when it talks to the local Auth
+emulator. With loopback only, the sign-in failed and the UI checks of T-34 and T-36 ended `inconclusive`.
+The allow list now also holds this one origin. It is a constant, not a setting. The page still cannot load
+the real Google account page (`accounts.google.com`), so no real account can be used in a check. A page
+could send data to this Google host; the browser is isolated and holds only throwaway test data.
 
 ## Consequences
 

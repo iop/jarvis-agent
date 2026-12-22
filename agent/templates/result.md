@@ -30,6 +30,11 @@ From the engine's run: see the PR's Checks section.
 | --------- | ------ | -------------------------- |
 | AC1       | met    | <test / screenshot / file> |
 
+## Pipeline
+
+Mode **<quick | small | big>** · implementer runs: <L1 ×2, L2 ×1, or "none"> · review rounds: <n>/3, verdict
+**<PASS | FIX NEEDED | ROUNDS EXHAUSTED>** · Consider findings left: <n>.
+
 ## Deviations from the plan
 
 - None.

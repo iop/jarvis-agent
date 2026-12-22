@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { TASK_STAGES } from '../enums.js';
 import { ApiErrorSchema } from './errors.js';
-import { AnswerMessageBodySchema, MessageDtoSchema, PostMessageBodySchema } from './threads.js';
+import {
+  AnswerMessageBodySchema,
+  MessageDtoSchema,
+  PostMessageBodySchema,
+  ThreadDtoSchema,
+} from './threads.js';
 import { TaskDtoSchema } from './tasks.js';
 import { ConfigDtoSchema } from './config.js';
 
@@ -39,7 +44,34 @@ describe('ApiErrorSchema', () => {
 describe('request bodies', () => {
   it('rejects empty text and unknown keys', () => {
     expect(PostMessageBodySchema.safeParse({ text: '' }).success).toBe(false);
+    expect(PostMessageBodySchema.safeParse({}).success).toBe(false);
     expect(PostMessageBodySchema.safeParse({ text: 'hi', threadId: 't' }).success).toBe(false);
+  });
+
+  it('accepts attachments without text and refuses a bad id (ATT-03, ATT-08)', () => {
+    const id = 'a'.repeat(32);
+    expect(PostMessageBodySchema.parse({ attachmentIds: [id] })).toEqual({
+      text: '',
+      attachmentIds: [id],
+    });
+    expect(PostMessageBodySchema.parse({ text: 'hi' }).attachmentIds).toEqual([]);
+    expect(PostMessageBodySchema.safeParse({ text: 'hi', attachmentIds: ['../x'] }).success).toBe(
+      false,
+    );
+  });
+
+  it('reads an owner message written before attachments as having none (ATT-21)', () => {
+    const parsed = MessageDtoSchema.parse({
+      id: 'm1',
+      threadId: 't1',
+      taskId: null,
+      createdAt: at,
+      answer: null,
+      answeredAt: null,
+      kind: 'owner',
+      body: { text: 'hi', delivery: 'delivered' },
+    });
+    expect(parsed.kind === 'owner' && parsed.body.attachments).toEqual([]);
   });
 
   it('accepts decision and question answers', () => {
@@ -68,6 +100,7 @@ describe('DTOs', () => {
       kind: 'status',
       body: {
         taskId: 'T-1',
+        kind: 'build',
         stage: 'Implementing',
         workerSessionId: 'ses-1',
         startedAt: at,
@@ -78,6 +111,10 @@ describe('DTOs', () => {
       },
     };
     expect(MessageDtoSchema.parse(status)).toEqual(status);
+    // A card written before research tasks has no kind and reads as a build task.
+    const withoutKind: Record<string, unknown> = { ...status.body };
+    delete withoutKind['kind'];
+    expect(MessageDtoSchema.parse({ ...status, body: withoutKind })).toEqual(status);
     // A card stored before these fields existed still parses.
     const { workerSessionId, startedAt, ...oldBody } = status.body;
     expect(workerSessionId).toBe('ses-1');
@@ -114,6 +151,7 @@ describe('DTOs', () => {
       id: 'T-12',
       threadId: 'th1',
       title: 'Add page',
+      kind: 'build',
       stage: 'PR Open',
       working: false,
       held: false,
@@ -129,6 +167,54 @@ describe('DTOs', () => {
       updatedAt: at,
     };
     expect(TaskDtoSchema.parse(task)).toEqual(task);
+  });
+
+  it('parses a thread row with its repo and branch, both nullable', () => {
+    const row = {
+      id: 'th1',
+      title: 'Add page',
+      taskId: 'T-12',
+      stage: 'Implementing',
+      kind: 'build',
+      working: false,
+      held: false,
+      model: null,
+      prNumber: null,
+      prUrl: null,
+      repo: 'o/r',
+      branch: 'jarvis/T-12',
+      waitingForOwner: false,
+      archived: false,
+      lastActivityAt: at,
+    };
+    expect(ThreadDtoSchema.parse(row)).toEqual(row);
+    expect(ThreadDtoSchema.parse({ ...row, repo: null, branch: null })).toMatchObject({
+      repo: null,
+      branch: null,
+    });
+    expect(ThreadDtoSchema.safeParse({ ...row, repo: undefined }).success).toBe(false);
+  });
+
+  it('rejects a thread row with a missing branch or non-string repo and branch', () => {
+    const row = {
+      id: 'th1',
+      title: 'Add page',
+      taskId: null,
+      stage: null,
+      working: false,
+      held: false,
+      model: null,
+      prNumber: null,
+      prUrl: null,
+      repo: null,
+      branch: null,
+      waitingForOwner: false,
+      archived: false,
+      lastActivityAt: at,
+    };
+    expect(ThreadDtoSchema.safeParse({ ...row, branch: undefined }).success).toBe(false);
+    expect(ThreadDtoSchema.safeParse({ ...row, branch: 12 }).success).toBe(false);
+    expect(ThreadDtoSchema.safeParse({ ...row, repo: false }).success).toBe(false);
   });
 
   it('parses valid and invalid config responses', () => {

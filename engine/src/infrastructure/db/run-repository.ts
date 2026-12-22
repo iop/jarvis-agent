@@ -1,5 +1,6 @@
 import {
   ROLES,
+  RUN_STEP_TOOLS,
   type Role,
   type RunEvent,
   type RunStatus,
@@ -7,18 +8,22 @@ import {
   type TaskStage,
   type UsageGroupBy,
 } from '@jarvis/shared';
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import type { RunEventBody } from '../../application/ports/agent-runner.js';
-import type {
-  RunRepository,
-  RunTotals,
-  UsageAggregate,
-  UsageBreakdown,
-  UsageFigures,
-  UsageGroup,
-  UsageWindow,
+import {
+  JARVIS_REFUSAL_OK,
+  JARVIS_REFUSAL_REASON,
+  JARVIS_TOOL_PREFIX,
+  type RunRepository,
+  type RunTotals,
+  type ToolFailure,
+  type UsageAggregate,
+  type UsageBreakdown,
+  type UsageFigures,
+  type UsageGroup,
+  type UsageWindow,
 } from '../../application/ports/run-repository.js';
-import type { IsoTime, Run } from '../../domain/index.js';
+import { CACHE_READ_BUDGET_WEIGHT, type IsoTime, type Run } from '../../domain/index.js';
 import type { Executor } from './client.js';
 import { runEvents, runs } from './schema.js';
 import { toDate, toDateOrNull, toIso, toIsoOrNull } from './time.js';
@@ -323,6 +328,63 @@ export class PgRunRepository implements RunRepository {
     };
   }
 
+  async recentModelIds(limit: number): Promise<readonly string[]> {
+    const result = await this.db.execute<{ id: string }>(sql`
+      select m.key as id
+      from runs r cross join lateral jsonb_each(r.model_usage) as m(key, value)
+      group by m.key
+      order by max(r.started_at) desc, m.key asc
+      limit ${limit}`);
+    return result.rows.map((row) => row.id);
+  }
+
+  async toolFailures(runIds: readonly string[]): Promise<readonly ToolFailure[]> {
+    if (runIds.length === 0) return [];
+    // ADR-0034: counts and a reason code only; the result content never leaves the database.
+    const result = await this.db.execute<{
+      run_id: string;
+      tool: string;
+      reason: string | null;
+      errors: number;
+      calls: number;
+    }>(sql`
+      select u.run_id, u.payload->>'name' as tool, f.reason,
+        (count(*) filter (where (r.payload->>'isError')::boolean))::int as errors,
+        count(*)::int as calls
+      from run_events u
+      join run_events r on r.run_id = u.run_id and r.kind = 'tool_result'
+        and r.payload->>'toolUseId' = u.payload->>'toolUseId'
+      cross join lateral (select case
+        when starts_with(u.payload->>'name', ${JARVIS_TOOL_PREFIX})
+          and r.payload->>'content' ~ ${JARVIS_REFUSAL_OK.source}
+        then substring(r.payload->>'content' from ${JARVIS_REFUSAL_REASON.source})
+      end as reason) f
+      where u.kind = 'tool_use' and u.run_id in (${sql.join(
+        runIds.map((id) => sql`${id}`),
+        sql`, `,
+      )})
+      group by u.run_id, u.payload->>'name', f.reason`);
+    const found = new Map<
+      string,
+      { runId: string; tool: string; errors: number; refusals: Record<string, number> }
+    >();
+    for (const row of result.rows) {
+      if (row.errors === 0 && row.reason === null) continue;
+      const key = `${row.run_id}\u0000${row.tool}`;
+      const entry = found.get(key) ?? {
+        runId: row.run_id,
+        tool: row.tool,
+        errors: 0,
+        refusals: {},
+      };
+      entry.errors += row.errors;
+      if (row.reason !== null)
+        entry.refusals[row.reason] = (entry.refusals[row.reason] ?? 0) + row.calls;
+      found.set(key, entry);
+    }
+    return [...found.values()];
+  }
+
   async events(runId: string, afterSeq = -1): Promise<readonly RunEvent[]> {
     const rows = await this.db
       .select()
@@ -332,10 +394,11 @@ export class PgRunRepository implements RunRepository {
     return rows.map(eventToDomain);
   }
 
+  /** Weighted like `budgetTokens`: cache reads count `CACHE_READ_BUDGET_WEIGHT`. */
   async tokensSince(since: IsoTime): Promise<number> {
     const [row] = await this.db
       .select({
-        total: sql<number>`coalesce(sum(${runs.tokensInput} + ${runs.tokensOutput} + ${runs.tokensCacheWrite} + ${runs.tokensCacheRead}), 0)::float8`,
+        total: sql<number>`coalesce(sum(${runs.tokensInput} + ${runs.tokensOutput} + ${runs.tokensCacheWrite} + ${runs.tokensCacheRead} * ${CACHE_READ_BUDGET_WEIGHT}::float8), 0)::float8`,
       })
       .from(runs)
       .where(gte(runs.startedAt, toDate(since)));
@@ -365,6 +428,54 @@ export class PgRunRepository implements RunRepository {
       .orderBy(desc(runEvents.seq))
       .limit(limit);
     return rows.map(eventToDomain);
+  }
+
+  async stepEvents(runIds: readonly string[]): Promise<ReadonlyMap<string, readonly RunEvent[]>> {
+    const found = new Map<string, RunEvent[]>();
+    if (runIds.length === 0) return found;
+    const toolUseId = sql<string>`${runEvents.payload}->>'toolUseId'`;
+    const isStepCall = and(
+      inArray(runEvents.runId, [...runIds]),
+      eq(runEvents.kind, 'tool_use'),
+      inArray(sql<string>`${runEvents.payload}->>'name'`, [...RUN_STEP_TOOLS]),
+    );
+    const calls = this.db
+      .select({ runId: runEvents.runId, toolUseId })
+      .from(runEvents)
+      .where(isStepCall);
+    const rows = await this.db
+      .select({
+        id: runEvents.id,
+        runId: runEvents.runId,
+        seq: runEvents.seq,
+        kind: runEvents.kind,
+        // A result's content never leaves the database (it can be tens of kilobytes per row), only
+        // the `<usage>` block a subagent's result ends with (`parseSubagentUsage`). `.` spans lines.
+        payload: sql<Record<string, unknown>>`case when ${runEvents.kind} = 'tool_result'
+          then jsonb_set(${runEvents.payload}, '{content}',
+            to_jsonb(coalesce(substring(${runEvents.payload}->>'content' from '<usage>.*</usage>'), '')))
+          else ${runEvents.payload} end`,
+        parentToolUseId: runEvents.parentToolUseId,
+        at: runEvents.at,
+      })
+      .from(runEvents)
+      .where(
+        or(
+          isStepCall,
+          and(
+            inArray(runEvents.runId, [...runIds]),
+            eq(runEvents.kind, 'tool_result'),
+            sql`(${runEvents.runId}, ${toolUseId}) in ${calls}`,
+          ),
+        ),
+      )
+      .orderBy(asc(runEvents.runId), asc(runEvents.seq));
+    for (const row of rows) {
+      const events = found.get(row.runId);
+      if (events === undefined) found.set(row.runId, [eventToDomain(row)]);
+      else events.push(eventToDomain(row));
+    }
+    return found;
   }
 
   /**

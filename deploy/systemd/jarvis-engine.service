@@ -16,6 +16,10 @@ ExecStartPost=/home/jarvis/jarvis/scripts/wait-healthy.sh
 TimeoutStartSec=90
 Restart=on-failure
 RestartSec=5
+# The default (stop) tears the whole unit down when the kernel OOM-kills any process in it, so one
+# worker's test runner or browser running out of memory would SIGTERM the engine and every other run.
+# With continue only the killed process dies: its run fails and the engine keeps going.
+OOMPolicy=continue
 
 [Install]
 WantedBy=multi-user.target

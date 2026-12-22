@@ -1,103 +1,91 @@
-import { NavLink, Outlet } from 'react-router';
-import { useOverview, useThreads } from '../api/queries';
-import { Icon, type IconName } from '../components/Icon';
-import { UsageMeter } from '../components/UsageMeter';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Outlet, useLocation } from 'react-router';
 import { Banners } from './Banners';
-import { ConnectionIndicator } from './ConnectionIndicator';
-import { WaitingCounter } from './WaitingCounter';
-import { currentDeploymentLabel } from './deployment-label';
+import { MobileBar } from './MobileBar';
+import { MobileDrawer } from './MobileDrawer';
+import { Sidebar } from './Sidebar';
+import { readSidebarWidth, writeSidebarWidth } from './sidebarWidth';
+import { useIsPhone } from '../components/useIsPhone';
 import styles from './Shell.module.css';
-import { usePersistentState } from './usePersistentState';
 
-interface NavItem {
-  to: string;
-  label: string;
-  icon: IconName;
-}
-
-const MAIN_NAV: readonly NavItem[] = [
-  { to: '/chat', label: 'Chat', icon: 'chat' },
-  { to: '/overview', label: 'Overview', icon: 'overview' },
-  { to: '/tasks', label: 'Tasks', icon: 'tasks' },
-];
-
-const SERVICE_NAV: readonly NavItem[] = [
-  { to: '/capabilities', label: 'Capabilities', icon: 'capabilities' },
-  { to: '/usage', label: 'Usage', icon: 'usage' },
-  { to: '/config', label: 'Config', icon: 'config' },
-  { to: '/connections', label: 'Connections', icon: 'connections' },
-];
-
-const NAV_COLLAPSED_KEY = 'jarvis.nav.collapsed';
-const asBoolean = (raw: unknown) => (typeof raw === 'boolean' ? raw : undefined);
-
-function NavItems({ items, collapsed }: { items: readonly NavItem[]; collapsed: boolean }) {
-  return items.map(({ to, label, icon }) => (
-    <NavLink
-      key={to}
-      to={to}
-      title={collapsed ? label : undefined}
-      className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}
-    >
-      <Icon name={icon} className={styles.linkIcon} />
-      {/* Hidden only visually when collapsed, so the link keeps its accessible name. */}
-      <span className={collapsed ? 'visually-hidden' : styles.linkLabel}>{label}</span>
-    </NavLink>
-  ));
-}
-
+/**
+ * The app, edge to edge (GR-24): sidebar, main column and a slot for the task panel. The chat route's
+ * column carries the soft chat background (GR-26, `data-chat`); other routes are plain. The sidebar width is a CSS
+ * variable on the window grid (GR-20): a drag updates it directly, and React state only follows when
+ * the drag ends, so the feed does not re-render on every pointer move. Below 720 px (MB-1, MB-2) the
+ * sidebar is a drawer opened from a top bar instead of a column.
+ */
 export function Shell() {
-  const overview = useOverview();
-  const threads = useThreads();
-  const deployment = currentDeploymentLabel();
-  const [collapsed, setCollapsed] = usePersistentState(NAV_COLLAPSED_KEY, false, asBoolean);
+  const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth);
+  const location = useLocation();
+  const inChat = /^\/chat(\/|$)/.test(location.pathname);
+  const phone = useIsPhone();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const drawerOpen = phone && menuOpen;
+
+  // Any navigation closes the drawer; growing past the phone breakpoint drops it (MB-2).
+  useEffect(() => setMenuOpen(false), [location.key]);
+  useEffect(() => {
+    if (!phone) setMenuOpen(false);
+  }, [phone]);
+  const closeMenu = useCallback(() => {
+    setMenuOpen(false);
+    menuButton.current?.focus();
+  }, []);
+  const windowRef = useRef<HTMLDivElement>(null);
+
+  const preview = useCallback((width: number) => {
+    windowRef.current?.style.setProperty('--sidebar-width', `${width}px`);
+  }, []);
+  const commit = useCallback(
+    (width: number) => {
+      preview(width);
+      setSidebarWidth(width);
+      writeSidebarWidth(width);
+    },
+    [preview],
+  );
+
   return (
-    <div className={styles.shell}>
-      <header className={styles.header}>
-        <button
-          type="button"
-          className={styles.navToggle}
-          aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
-          title={collapsed ? 'Expand navigation' : 'Collapse navigation'}
-          aria-expanded={!collapsed}
-          aria-controls="main-nav"
-          onClick={() => setCollapsed(!collapsed)}
-        >
-          <Icon name={collapsed ? 'panel-left-open' : 'panel-left-close'} />
-        </button>
-        <span className={styles.brand}>
-          <span className={styles.logo} aria-hidden="true">
-            <Icon name="bot" size="md" />
-          </span>
-          <span className={styles.product}>Jarvis</span>
-        </span>
-        <span className={styles.local} title={deployment.title}>
-          {deployment.text}
-        </span>
-        <div className={styles.status}>
-          {overview.data ? <UsageMeter usage={overview.data.usage} /> : null}
-          <WaitingCounter threads={threads.data ?? []} />
-          <ConnectionIndicator />
-        </div>
-      </header>
-      <Banners />
-      <div className={styles.body}>
-        <nav
-          id="main-nav"
-          className={`${styles.nav} ${collapsed ? styles.collapsed : ''}`}
-          aria-label="Main"
-        >
-          <div className={styles.group}>
-            <NavItems items={MAIN_NAV} collapsed={collapsed} />
+    <div
+      ref={windowRef}
+      className={styles.window}
+      style={{ '--sidebar-width': `${sidebarWidth}px` } as CSSProperties}
+    >
+      {phone ? (
+        <>
+          <div className={styles.barSlot} inert={drawerOpen}>
+            <MobileBar ref={menuButton} onMenu={() => setMenuOpen(true)} />
           </div>
-          <div className={styles.group}>
-            <NavItems items={SERVICE_NAV} collapsed={collapsed} />
-          </div>
-        </nav>
-        <main className={styles.main}>
+          {drawerOpen ? (
+            <MobileDrawer onClose={closeMenu}>
+              <Sidebar
+                phone
+                onClose={closeMenu}
+                width={sidebarWidth}
+                onWidthPreview={preview}
+                onWidthCommit={commit}
+              />
+            </MobileDrawer>
+          ) : null}
+        </>
+      ) : (
+        <Sidebar width={sidebarWidth} onWidthPreview={preview} onWidthCommit={commit} />
+      )}
+      <div className={styles.column} data-chat={inChat || undefined} inert={drawerOpen}>
+        <Banners />
+        <main className={styles.main} tabIndex={0}>
           <Outlet />
         </main>
       </div>
+      {/* The task panel renders into this slot; empty it takes no space, below 1100 px it is an overlay. */}
+      <aside
+        id="task-panel-slot"
+        className={styles.panelSlot}
+        aria-label="Task panel"
+        inert={drawerOpen}
+      />
     </div>
   );
 }

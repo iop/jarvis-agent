@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RunEvent } from '@jarvis/shared';
 import { EmptyState } from '../../components/EmptyState';
+import { Icon } from '../../components/Icon';
 import { EventRow } from './EventRow';
 import { buildTimeline, filterTimeline, FILTERS, type EventFilter } from './timeline';
 import styles from './EventStream.module.css';
@@ -15,13 +16,15 @@ interface EventStreamProps {
   /** Resets filters and scroll when another run is opened. */
   runId: string;
   live: boolean;
+  /** A tool call to open the stream at (`?step=` from the task panel): its `toolUseId`. */
+  focus?: string | null;
 }
 
-export function EventStream({ events, runId, live }: EventStreamProps) {
-  return <StreamBody key={runId} events={events} live={live} />;
+export function EventStream({ events, runId, live, focus }: EventStreamProps) {
+  return <StreamBody key={`${runId}:${focus ?? ''}`} events={events} live={live} focus={focus} />;
 }
 
-function StreamBody({ events, live }: Omit<EventStreamProps, 'runId'>) {
+function StreamBody({ events, live, focus }: Omit<EventStreamProps, 'runId'>) {
   const [filter, setFilter] = useState<EventFilter>('all');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE);
@@ -57,6 +60,21 @@ function StreamBody({ events, live }: Omit<EventStreamProps, 'runId'>) {
       target.scrollIntoView({ block: 'center' });
     }
   }, [currentKey]);
+
+  // Open at the asked-for tool call once its event has loaded: show it, stop following, scroll to it.
+  const focused = useRef(false);
+  useEffect(() => {
+    if (focused.current || !focus) return;
+    const call = events.find((e) => e.kind === 'tool_use' && e.payload.toolUseId === focus);
+    if (call === undefined) return;
+    const key = `e${call.seq}`;
+    const position = filtered.findIndex((item) => item.base.key === key);
+    if (position < 0) return;
+    focused.current = true;
+    setLimit((value) => Math.max(value, filtered.length - position));
+    setFollowing(false);
+    setCurrentKey(key);
+  }, [focus, events, filtered]);
 
   const onScroll = () => {
     const el = scroller.current;
@@ -99,7 +117,7 @@ function StreamBody({ events, live }: Omit<EventStreamProps, 'runId'>) {
               key={value}
               type="button"
               aria-pressed={filter === value}
-              className={`${styles.filter} ${filter === value ? styles.active : ''}`}
+              className={styles.filter}
               onClick={() => {
                 setFilter(value);
                 setCurrentKey(null);
@@ -109,39 +127,47 @@ function StreamBody({ events, live }: Omit<EventStreamProps, 'runId'>) {
             </button>
           ))}
         </div>
-        <input
-          type="search"
-          aria-label="Search events"
-          placeholder="Search events"
-          className={styles.search}
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setCurrentKey(null);
-          }}
-        />
-        <div className={styles.errors} role="group" aria-label="Error navigation">
-          <button
-            type="button"
-            className={styles.filter}
-            disabled={errorKeys.length === 0}
-            onClick={() => goToError(-1)}
-          >
-            Previous error
-          </button>
-          <button
-            type="button"
-            className={styles.filter}
-            disabled={errorKeys.length === 0}
-            onClick={() => goToError(1)}
-          >
-            Next error
-          </button>
-          <span className={styles.muted}>
-            {errorKeys.length === 0
-              ? 'No errors'
-              : `${errorPosition === -1 ? '' : `${errorPosition + 1} of `}${errorKeys.length} ${errorKeys.length === 1 ? 'error' : 'errors'}`}
-          </span>
+        <div className={styles.tools}>
+          <input
+            type="search"
+            aria-label="Search events"
+            placeholder="Search events"
+            className={styles.search}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setCurrentKey(null);
+            }}
+          />
+          <div className={styles.errors} role="group" aria-label="Error navigation">
+            {errorKeys.length === 0 ? (
+              <span className={styles.muted}>No errors</span>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className={styles.iconButton}
+                  aria-label="Previous error"
+                  title="Previous error"
+                  onClick={() => goToError(-1)}
+                >
+                  <Icon name="chevronUp" size="sm" />
+                </button>
+                <button
+                  type="button"
+                  className={styles.iconButton}
+                  aria-label="Next error"
+                  title="Next error"
+                  onClick={() => goToError(1)}
+                >
+                  <Icon name="chevronDown" size="sm" />
+                </button>
+                <span className={styles.muted}>
+                  {`${errorPosition === -1 ? '' : `${errorPosition + 1} of `}${errorKeys.length} ${errorKeys.length === 1 ? 'error' : 'errors'}`}
+                </span>
+              </>
+            )}
+          </div>
         </div>
       </div>
 

@@ -22,19 +22,22 @@ export async function guardMemory<T>(work: () => Promise<T>): Promise<T> {
 
 /**
  * ADR-0021 / ADR-0018: a `ui_check` worker reads a pull request head the owner may not trust, so
- * it reads the memory and writes none.
+ * it reads the memory and writes none. A `research` task may propose entries by the same rules as a
+ * build task (docs/specs/research-tasks.md 4.7); the name predates it.
  */
 export function requireBuildTask(task: Pick<Task, 'id' | 'kind'>): void {
-  if (task.kind !== 'build') {
+  if (task.kind === 'ui_check') {
     throw new ForbiddenError(`task ${task.id} is a ${task.kind} task; it may not write the memory`);
   }
 }
 
 /** `owner/name` of the repository a task works in: its target repo, else the configured default. */
 export function taskRepoSlug(
-  task: Pick<Task, 'targetRepo'>,
+  task: Pick<Task, 'targetRepo'> & { readonly kind?: Task['kind'] },
   repos: Pick<RepoResolver, 'defaultRepo'>,
 ): string | null {
+  // A research task without a repo has no repository at all, not the default one.
+  if (task.kind === 'research' && task.targetRepo === null) return null;
   const repo = task.targetRepo ?? repos.defaultRepo();
   return repo === null ? null : `${repo.owner}/${repo.name}`;
 }

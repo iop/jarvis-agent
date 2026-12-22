@@ -40,6 +40,8 @@ export interface PullRequestComment {
 
 /** What the code host reports about one PR at one moment. */
 export interface PullRequestSnapshot {
+  /** Absent means open. A merged or closed pull request ends its task; nothing on it is judged. */
+  readonly state?: 'open' | 'closed' | 'merged';
   readonly headSha: string;
   /** Check runs of `headSha` only; older commits are the adapter's concern, not ours (CI-07). */
   readonly checks: readonly CheckRun[];
@@ -106,8 +108,10 @@ const PASSING: readonly (CheckConclusion | null)[] = ['success', 'neutral', 'ski
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
 /** A re-run adds a check run with the same name and a higher id; only the newest counts. */
-function latestByName(checks: readonly CheckRun[]): CheckRun[] {
-  const byName = new Map<string, CheckRun>();
+export function latestByName<T extends { readonly id: number; readonly name: string }>(
+  checks: readonly T[],
+): T[] {
+  const byName = new Map<string, T>();
   for (const check of checks) {
     const known = byName.get(check.name);
     if (known === undefined || check.id > known.id) byName.set(check.name, check);
@@ -117,6 +121,16 @@ function latestByName(checks: readonly CheckRun[]): CheckRun[] {
 
 function allCompleted(checks: readonly { status: CheckRunStatus }[]): boolean {
   return checks.length > 0 && checks.every((c) => c.status === 'completed');
+}
+
+export type CiState = 'none' | 'running' | 'passed' | 'failed';
+
+/** What the head commit's checks say right now, whatever was processed before. */
+export function ciState(snapshot: Pick<PullRequestSnapshot, 'checks'>): CiState {
+  const checks = latestByName(snapshot.checks);
+  if (checks.length === 0) return 'none';
+  if (!allCompleted(checks)) return 'running';
+  return checks.every((c) => PASSING.includes(c.conclusion)) ? 'passed' : 'failed';
 }
 
 function sameChecks(

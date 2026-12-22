@@ -38,6 +38,14 @@ A `flock` around the whole script stops two deploys from overlapping.
 Always invoke it as `pnpm run deploy`, never the bare `pnpm deploy` — that bare form is pnpm's own built-in
 `deploy` subcommand (for packaging a workspace project for publishing), unrelated to this repo's script.
 
+## The changelog is written before the deploy, not after
+
+`CHANGELOG.md` is filled when a change lands in `main` (rule in `AGENTS.md`), so a deploy adds nothing to it.
+Use it instead as a check before `redeploy`: the preview prints `running..to deploy`; every commit in that
+range that changes behavior should already have a bullet. If one is missing, add it in a small `docs(changelog)`
+commit to `main` (or a PR) first, so the file and the server agree. Server-side work done with a deploy (a
+config or memory edit, a one-off migration) goes under **Ops** in the section for that day.
+
 ## Practices this flow already follows
 
 - **Backward-compatible migrations before the restart.** Step 4 runs before step 5 on purpose: the old code

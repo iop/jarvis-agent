@@ -12,41 +12,7 @@ Everything runs on one machine: the owner's laptop, or a VPS reached only over T
 The engine is one Node process; it spawns `claude` processes and talks to GitHub. Postgres runs in
 Docker. Slack arrives in iteration 2.
 
-```mermaid
-flowchart LR
-    owner([Owner])
-    subgraph laptop[Owner's laptop]
-        web[Web app: chat + admin]
-        subgraph engine[Engine: Node process]
-            http[HTTP API + SSE]
-            uc[Use cases + stage machine + limits]
-            runner[ClaudeCliRunner]
-            watcher[Watcher timer]
-            mcp[Jarvis MCP server]
-        end
-        pg[(Postgres in Docker)]
-        claude1["claude -p (dispatcher, per thread)"]
-        claude2["claude -p (worker, per task, in worktree)"]
-        files[(Task folders: SDD artifacts)]
-        repo[(Git worktrees)]
-    end
-    gh[(GitHub: repo, PRs, Actions)]
-    slack[(Slack, iteration 2)]
-    src[(Claude Design, Notion, Google Docs)]
-
-    owner --> web
-    web -- REST --> http
-    http -- SSE --> web
-    http --> uc --> pg
-    uc --> runner --> claude1 & claude2
-    claude1 & claude2 -- tools --> mcp --> http
-    claude2 --> repo & files
-    claude2 -- connectors --> src
-    uc -- checks, push, draft PR --> gh
-    watcher -- poll --> gh
-    watcher --> uc
-    slack -. Socket Mode .- http
-```
+![How Jarvis works: you talk to the web app; the engine owns all state in Postgres, spawns claude -p as the dispatcher and the worker, and they act only through the engine's MCP tools. The worker reads your docs read-only; the engine runs the checks, opens the draft PR on GitHub and its watcher polls CI and reviews.](../images/architecture.svg)
 
 ## Modules
 
@@ -67,39 +33,7 @@ Engine layers (ADR-0002):
 
 ## How a task flows
 
-```mermaid
-sequenceDiagram
-    actor O as Owner
-    participant W as Web app
-    participant E as Engine
-    participant D as claude -p (dispatcher)
-    participant K as claude -p (worker)
-    participant G as GitHub
-
-    O->>W: new message (opens thread)
-    W->>E: POST message
-    E->>D: resume thread session, message
-    D->>E: tool create_task
-    E->>E: worktree + branch, task Intake
-    E->>K: start worker run (context, spec, plan)
-    K->>E: submit_spec_for_approval
-    E-->>W: approval card in thread
-    O->>W: Approve
-    E->>K: resume: implement, check, review, PR
-    K->>E: open_pr
-    E->>E: run the checks fixed at spec approval
-    E->>G: push jarvis/T-1, open draft PR
-    Note over E: task PR Open, worker process exits
-    loop every pollSeconds
-        E->>G: checks, reviews, comments
-    end
-    G-->>E: CI failed / review comment
-    E->>K: resume: fix (failed log as a file)
-    K->>E: open_pr
-    E->>G: push new commit
-    G-->>E: CI green + approved
-    E-->>W: final summary in thread
-```
+![How a build task flows: your message becomes a task, the worker writes a spec you approve, the engine runs the frozen checks and opens a draft PR, then polls GitHub and resumes the worker until CI is green and the review is approved.](../images/task-flow.svg)
 
 ## Process model (ADR-0003)
 
@@ -113,6 +47,18 @@ sequenceDiagram
 
 Postgres tables (indicative): `threads`, `messages`, `tasks`, `task_events`, `runs`, `run_events`,
 `permission_requests`, `watches`, `usage`. Artifacts: `<dataDir>/tasks/<task-id>/*.md`.
+
+`DELETE /api/threads/:id` (`DeleteThread`, THR-DEL-01) is the only way rows leave these tables. It refuses
+(409) while a task of the thread is not terminal or a run is `running`; otherwise one transaction removes the
+thread's run events, permission requests, runs, sessions, watches, journal rows, messages, tasks and the
+thread, children first (`ThreadRepository.deleteWithContents`), and the tasks' artifact folders go after the
+commit. The append-only triggers on `task_events` and `run_events` let a `DELETE` through only in a
+transaction that set `jarvis.purge_journals` (migration 0011). Branches, worktrees and PRs stay.
+
+`DELETE /api/threads/:threadId/messages/:messageId` (`DeleteMessage`, THR-DEL-02) deletes one `messages` row.
+It is 404 for a message of another thread and 409 for a card with no answer. Nothing references a message by
+key and the journals are not touched; queued owner input is read from `messages` when a run starts, so a
+deleted queued message is never delivered.
 
 ## Where agent data lives (ADR-0009)
 

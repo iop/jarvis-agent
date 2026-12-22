@@ -15,7 +15,8 @@
     "checkTimeoutMinutes": 15,
     "ciFixRounds": 2,
     "reviewRounds": 3,
-    "taskTimeoutMinutes": 60,
+    "taskTimeoutMinutes": 90,
+    "autoContinueRuns": 5,
     "maxTurnsPerRun": 8,
     "maxBudgetUsdPerRun": 2,
     "dailyBudgetTokens": 50000000,
@@ -25,6 +26,10 @@
     "stallMinutes": 10,
     "firstProgressUpdateSeconds": 30,
     "progressUpdateMinutes": 1
+  },
+  "attachments": {
+    "maxFileMb": 10,
+    "maxPerMessage": 5
   },
   "watch": {
     "pollSeconds": 60
@@ -52,7 +57,7 @@
     "defaultImage": "node:22-bookworm",
     "readyTimeoutSeconds": 90,
     "prepareTimeoutSeconds": 600,
-    "maxStartAttempts": 3,
+    "maxStartAttempts": 5,
     "leaseMinutes": 15,
     "maxScenarios": 8,
     "maxScreenshots": 12,

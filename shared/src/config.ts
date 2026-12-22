@@ -63,12 +63,17 @@ export const JarvisConfigSchema = z.strictObject({
       checkTimeoutMinutes: positiveInt(15),
       ciFixRounds: positiveInt(2),
       reviewRounds: positiveInt(3),
-      taskTimeoutMinutes: positiveInt(60),
+      taskTimeoutMinutes: positiveInt(90),
+      /**
+       * Runs the engine starts by itself, in a row, when a worker ends its run (turn or budget cap)
+       * at a working stage without waiting on anyone. 0 turns it off.
+       */
+      autoContinueRuns: z.number().int().min(0).default(5),
       maxTurnsPerRun: positiveInt(60),
       maxBudgetUsdPerRun: positiveNumber(3),
       /**
-       * Tokens all runs may use between two local midnights (input, output, cache writes and cache
-       * reads together); new runs wait once it is reached. Tokens, not dollars: on a subscription
+       * Tokens all runs may use between two local midnights (input, output and cache writes in full,
+       * cache reads at a tenth, their price ratio); new runs wait once it is reached. Tokens, not dollars: on a subscription
        * the CLI's dollar figure is notional and is reported per session, not per run.
        */
       dailyBudgetTokens: positiveInt(50_000_000),
@@ -84,6 +89,13 @@ export const JarvisConfigSchema = z.strictObject({
       /** The first chat update of a run, so the owner is not left wondering for a whole interval. */
       firstProgressUpdateSeconds: positiveInt(30),
       progressUpdateMinutes: positiveInt(1),
+    })
+    .prefault({}),
+  /** ADR-0032: files the owner sends in the chat. */
+  attachments: z
+    .strictObject({
+      maxFileMb: positiveInt(10),
+      maxPerMessage: positiveInt(5),
     })
     .prefault({}),
   watch: z.strictObject({ pollSeconds: positiveInt(60) }).prefault({}),
@@ -130,7 +142,7 @@ export const JarvisConfigSchema = z.strictObject({
       /** How long one `prepare` command or one image pull may run. */
       prepareTimeoutSeconds: positiveInt(600),
       /** How many plans one run may try before it must report that the app does not come up. */
-      maxStartAttempts: positiveInt(3),
+      maxStartAttempts: positiveInt(5),
       /** How long one environment may live before the engine removes its containers. */
       leaseMinutes: positiveInt(15),
       /**

@@ -18,6 +18,12 @@ export interface ArtifactBlob {
   readonly sizeBytes: number;
 }
 
+/** ADR-0033: the visual page the worker draws from `spec.md` and `plan.md`. */
+export interface ExplainPage {
+  readonly html: string;
+  readonly updatedAt: IsoTime;
+}
+
 /** SDD artifacts are Markdown files the worker writes; the engine only reads them (ADR-0008). */
 export interface ArtifactStore {
   /** The folder the worker writes into. */
@@ -26,6 +32,8 @@ export interface ArtifactStore {
   read(taskId: string, name: ArtifactName): Promise<ArtifactFile>;
   /** All five artifact names, each with whether it was written. */
   list(taskId: string): Promise<readonly Pick<ArtifactFile, 'name' | 'exists'>[]>;
+  /** ADR-0033: `explain.html`, or null while the worker has not drawn it. It is not an SDD artifact name. */
+  readExplain(taskId: string): Promise<ExplainPage | null>;
   /**
    * Any file under the task's artifacts directory, by a relative path, as bytes. Rejects a path
    * that leaves the directory, a type that is not an image, and a file that does not exist
@@ -37,5 +45,7 @@ export interface ArtifactStore {
    * task's artifacts directory — never in the worktree. Creates directories, replaces atomically,
    * rejects an absolute path and any `..` segment.
    */
+  /** Remove the task's whole artifacts directory (its thread was deleted). Nothing there is fine. */
+  remove(taskId: string): Promise<void>;
   writeEngineFile(taskId: string, relativePath: string, content: string): Promise<void>;
 }

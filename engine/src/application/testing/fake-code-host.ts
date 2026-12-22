@@ -72,6 +72,8 @@ export class FakeCodeHost implements CodeHost {
   failedLogs: readonly FailedCheckLog[] | Error = [];
   /** What `hasCiWorkflow` answers; an `Error` makes it reject. CI exists by default. */
   ciWorkflow: boolean | Error = true;
+  /** What `canPush` answers; an `Error` makes it reject. */
+  pushAccess: boolean | Error = true;
   readonly failedLogCalls: { prNumber: number; headSha: string; repo: string | null }[] = [];
   private readonly snapshots = new Map<string, PullRequestSnapshot | Error>();
   private readonly descriptions = new Map<string, PullRequestDescription | Error>();
@@ -184,6 +186,11 @@ export class FakeCodeHost implements CodeHost {
   async hasCiWorkflow(): Promise<boolean> {
     if (this.ciWorkflow instanceof Error) throw this.ciWorkflow;
     return this.ciWorkflow;
+  }
+
+  async canPush(): Promise<boolean> {
+    if (this.pushAccess instanceof Error) throw this.pushAccess;
+    return this.pushAccess;
   }
 
   async failedCheckLogs(

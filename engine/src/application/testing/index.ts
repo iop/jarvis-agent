@@ -17,6 +17,7 @@ export {
   FakeRepoInfo,
   FakeWorktreeManager,
   InMemoryArtifactStore,
+  InMemoryAttachmentStore,
   RecordingEventBus,
   RecordingLogger,
   RecordingOwnerChannel,

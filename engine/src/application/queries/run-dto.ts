@@ -1,11 +1,14 @@
-import type { RunDto, TaskStage } from '@jarvis/shared';
+import type { RunDto, RunStep, TaskStage } from '@jarvis/shared';
 import type { Run } from '../../domain/index.js';
 
 /**
  * `maxTurns` is the limit in force now: a run does not store the limits it started with, so after a
  * config change an old run shows the new value.
  */
-export function toRunDto(run: Run, context: { stage: TaskStage | null; maxTurns: number }): RunDto {
+export function toRunDto(
+  run: Run,
+  context: { stage: TaskStage | null; maxTurns: number; steps?: RunStep[] },
+): RunDto {
   return {
     id: run.id,
     sessionId: run.sessionId,
@@ -23,5 +26,6 @@ export function toRunDto(run: Run, context: { stage: TaskStage | null; maxTurns:
     modelUsage: run.modelUsage,
     exitCode: run.exitCode,
     error: run.error,
+    ...(context.steps === undefined ? {} : { steps: context.steps }),
   };
 }

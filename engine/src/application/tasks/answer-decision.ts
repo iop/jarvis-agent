@@ -1,4 +1,9 @@
-import { DomainError, type Message, type Task } from '../../domain/index.js';
+import {
+  DomainError,
+  releaseWorkerSession,
+  type Message,
+  type Task,
+} from '../../domain/index.js';
 import { transact, type Outbox } from '../transaction.js';
 import type { Repositories } from '../ports/unit-of-work.js';
 import { InvalidInputError, NotFoundError } from '../errors.js';
@@ -59,7 +64,20 @@ export class AnswerDecision {
           cardId: card.id,
         });
       }
-      await this.deps.writer.move(tx, outbox, task, 'Implementing', { cause: 'spec_approved' });
+      const approved = await this.deps.writer.move(tx, outbox, task, 'Implementing', {
+        cause: 'spec_approved',
+      });
+      // ADR-0030 (amended): the build starts from spec.md and plan.md, not from the session that wrote them.
+      if (approved.workerSessionId !== null) {
+        await this.deps.writer.update(
+          tx,
+          outbox,
+          releaseWorkerSession(approved, this.deps.clock.now()),
+          'worker_session_released',
+          'system',
+          { sessionId: approved.workerSessionId, reason: 'spec_approved' },
+        );
+      }
     } else {
       await this.deps.writer.move(tx, outbox, task, 'Context', {
         cause: 'spec_changes_requested',

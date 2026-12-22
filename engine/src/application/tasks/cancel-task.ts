@@ -24,7 +24,11 @@ export class CancelTask {
         cause: 'owner_cancelled',
         ...(input.reason === undefined ? {} : { reason: input.reason }),
       });
-      const left = [`branch ${cancelled.branch}`];
+      // A research task has no branch and no PR; only a partial result.md can remain.
+      const left =
+        cancelled.kind === 'research'
+          ? ['any result.md written so far']
+          : [`branch ${cancelled.branch}`];
       if (cancelled.pr !== null) left.push(`PR #${cancelled.pr.number} (${cancelled.pr.url})`);
       const body: BodyOf<'system'> = {
         text: `Task ${cancelled.id} cancelled. Nothing was deleted: ${left.join(' and ')} remain${left.length === 1 ? 's' : ''}.`,

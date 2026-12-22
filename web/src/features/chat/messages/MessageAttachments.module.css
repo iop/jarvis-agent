@@ -1,0 +1,66 @@
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.item {
+  min-width: 0;
+}
+
+.imageLink {
+  display: block;
+  line-height: 0;
+  border-radius: var(--radius-control);
+}
+
+.imageLink:focus-visible,
+.pdf:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.image {
+  display: block;
+  max-width: min(100%, 18rem);
+  max-height: 14rem;
+  object-fit: cover;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+
+.pdf,
+.gone {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  max-width: 100%;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-1);
+  text-decoration: none;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+
+.gone {
+  color: var(--color-text-muted);
+  border-style: dashed;
+}
+
+.pdfName,
+.goneName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdfSize,
+.goneNote {
+  flex: none;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}

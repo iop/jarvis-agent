@@ -1,4 +1,9 @@
+import type { AttachmentDto } from '@jarvis/shared';
 import { createThread, routeOwnerMessage, type OwnerMessageRoute } from '../../domain/index.js';
+import { InvalidInputError } from '../errors.js';
+import { FILES_ONLY_ANSWER, FILES_ONLY_TITLE } from './files-only.js';
+import type { AttachmentStore } from '../ports/attachment-store.js';
+import type { ConfigProvider } from '../ports/config-provider.js';
 import type { IdGenerator } from '../ports/id-generator.js';
 import type { Repositories } from '../ports/unit-of-work.js';
 import type { AnswerDecision } from '../tasks/answer-decision.js';
@@ -16,7 +21,7 @@ export interface PostedOwnerMessage {
 const TITLE_LENGTH = 60;
 
 function titleOf(text: string): string {
-  const line = text.trim().split('\n')[0] ?? '';
+  const line = text.trim().split('\n')[0] || FILES_ONLY_TITLE;
   return line.length > TITLE_LENGTH ? `${line.slice(0, TITLE_LENGTH - 1)}…` : line;
 }
 
@@ -31,48 +36,105 @@ export class PostOwnerMessage {
       readonly ids: IdGenerator;
       readonly answerQuestion: AnswerQuestion;
       readonly answerDecision: AnswerDecision;
+      readonly attachments: AttachmentStore;
+      readonly config: ConfigProvider;
     },
   ) {}
 
-  /** `threadId` absent: the message starts a new thread. */
-  execute(input: {
+  /** `threadId` absent: the message starts a new thread. `attachmentIds` are uploads to claim (ADR-0032). */
+  async execute(input: {
     readonly threadId?: string;
     readonly text: string;
+    readonly attachmentIds?: readonly string[];
   }): Promise<PostedOwnerMessage> {
-    return transact(this.deps, async (tx, outbox) => {
-      const threadId = input.threadId ?? (await this.openThread(tx, outbox, input.text));
-      const task = await tx.tasks.activeForThread(threadId);
-      const route = routeOwnerMessage({
-        task,
-        dispatcherBusy: task === null && (await tx.runs.dispatcherBusy(threadId)),
-      });
-      const message = await this.deps.messages.postOwner(tx, outbox, {
-        threadId,
-        taskId: task?.id ?? null,
-        text: input.text,
-      });
+    const attachmentIds = input.attachmentIds ?? [];
+    const { maxPerMessage } = this.deps.config.current().attachments;
+    if (input.text === '' && attachmentIds.length === 0) {
+      throw new InvalidInputError('A message needs text or at least one attachment');
+    }
+    if (attachmentIds.length > maxPerMessage) {
+      throw new InvalidInputError(`At most ${maxPerMessage} files per message`);
+    }
+    if (new Set(attachmentIds).size !== attachmentIds.length) {
+      throw new InvalidInputError('The same attachment is named twice');
+    }
 
-      if (task !== null) {
-        const cards = await tx.messages.openCards(task.id);
-        const question = findOpenCard(cards, 'question');
-        const decision = task.stage === 'Spec Review' ? findOpenCard(cards, 'decision') : null;
-        if (question !== null) {
-          await this.deps.answerQuestion.answerWithin(tx, outbox, question, task, message);
-        } else if (decision !== null) {
-          // WRK-04: a comment instead of an approval sends the worker back to the spec.
-          const answer = { decision: 'request_changes', comment: input.text } as const;
-          await this.deps.answerDecision.answerWithin(tx, outbox, decision, task, answer, message);
-        } else {
-          await this.deps.writer.note(tx, task.id, 'owner_input', 'owner', {
-            messageId: message.id,
-          });
-          outbox.deliverToWorker(task.id);
+    let claimedIn: string | null = null;
+    let posted: PostedOwnerMessage;
+    try {
+      posted = await transact(this.deps, async (tx, outbox) => {
+        const threadId = input.threadId ?? (await this.openThread(tx, outbox, input.text));
+        // Copy before the commit: a refused id or a rollback leaves the uploads usable (ATT-10).
+        let attachments: readonly AttachmentDto[] = [];
+        if (attachmentIds.length > 0) {
+          claimedIn = threadId;
+          attachments = await this.deps.attachments.claim(attachmentIds, threadId);
         }
-      } else if (route === 'dispatcher') {
-        outbox.requestDispatcherTurn(threadId);
-      }
-      return { threadId, messageId: message.id, route };
+        return this.post(tx, outbox, threadId, input.text, attachments);
+      });
+    } catch (error) {
+      if (claimedIn !== null)
+        await this.quietly(() => this.deps.attachments.unclaim(claimedIn!, attachmentIds));
+      throw error;
+    }
+    if (attachmentIds.length > 0) {
+      await this.quietly(() => this.deps.attachments.releasePending(attachmentIds));
+    }
+    return posted;
+  }
+
+  private async quietly(action: () => Promise<void>): Promise<void> {
+    try {
+      await action();
+    } catch (error) {
+      this.deps.notifiers.logger.warn('attachment cleanup failed', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  private async post(
+    tx: Repositories,
+    outbox: Outbox,
+    threadId: string,
+    text: string,
+    attachments: readonly AttachmentDto[],
+  ): Promise<PostedOwnerMessage> {
+    const task = await tx.tasks.activeForThread(threadId);
+    const route = routeOwnerMessage({
+      task,
+      dispatcherBusy: task === null && (await tx.runs.dispatcherBusy(threadId)),
     });
+    const message = await this.deps.messages.postOwner(tx, outbox, {
+      threadId,
+      taskId: task?.id ?? null,
+      text,
+      attachments: [...attachments],
+    });
+
+    if (task !== null) {
+      const cards = await tx.messages.openCards(task.id);
+      const question = findOpenCard(cards, 'question');
+      const decision = task.stage === 'Spec Review' ? findOpenCard(cards, 'decision') : null;
+      if (question !== null) {
+        await this.deps.answerQuestion.answerWithin(tx, outbox, question, task, message);
+      } else if (decision !== null) {
+        // WRK-04: a comment instead of an approval sends the worker back to the spec.
+        const answer = {
+          decision: 'request_changes',
+          comment: text === '' ? FILES_ONLY_ANSWER : text,
+        } as const;
+        await this.deps.answerDecision.answerWithin(tx, outbox, decision, task, answer, message);
+      } else {
+        await this.deps.writer.note(tx, task.id, 'owner_input', 'owner', {
+          messageId: message.id,
+        });
+        outbox.deliverToWorker(task.id);
+      }
+    } else if (route === 'dispatcher') {
+      outbox.requestDispatcherTurn(threadId);
+    }
+    return { threadId, messageId: message.id, route };
   }
 
   private async openThread(tx: Repositories, outbox: Outbox, text: string): Promise<string> {

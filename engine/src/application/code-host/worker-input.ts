@@ -24,7 +24,7 @@ export function ciFailureInput(input: {
   return [
     `CI failed on PR #${input.prNumber} at commit ${shortSha(input.headSha)} (fix round ${input.round}/${input.maxRounds}). Failing checks:`,
     ...lines,
-    `The failed log is at \`${input.logPath}\`. Fix the cause with a new commit and call \`open_pr\`.`,
+    `The failed log is at \`${input.logPath}\`. If this task's code caused it, fix the cause with a new commit and call \`open_pr\`. If it did not (an expired secret, a 401, a broken runner, someone else's job), change nothing: say so with \`post_update\` and call \`open_pr\` without a new commit.`,
   ].join('\n');
 }
 

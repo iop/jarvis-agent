@@ -101,7 +101,12 @@ export const EnvironmentServiceSchema = z.strictObject({
    * container, reachable on 127.0.0.1.
    */
   image: image.optional(),
-  /** Required without `image`; with `image` it replaces the image's default command. */
+  /**
+   * Required without `image` (then a shell command run as a background process). With `image` it
+   * is the image's arguments, like `command:` in compose: split into words, not run through a
+   * shell, so the image's ENTRYPOINT still starts and receives them (mysql:8.0 with
+   * `--skip-log-bin`).
+   */
   command: command.optional(),
   cwd: cwd.optional(),
   /** The engine waits until this TCP port accepts a connection before the next step. */
@@ -173,9 +178,16 @@ export type EnvironmentPlanInput = z.input<typeof EnvironmentPlanSchema>;
 
 const REFERENCE = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 
+const SECRET_WORD =
+  /(SECRET|PASS|PWD|TOKEN|API_?KEY|PRIVATE|CREDENTIAL|SALT|COOKIE|SIGNING|ENCRYPTION|(^|_)KEY$|^KEY(_|$))/i;
+/** `AUTH` in any form but the word "author" (`AUTHOR_EMAIL`); `AUTHORIZATION` still counts. */
+const AUTH_WORD = /AUTH(?!ORS?(_|$))/i;
+/** `AUTH_EMULATOR_HOST` says where a login service is, not what opens it. */
+const ADDRESS_NAME = /_(HOST|HOSTNAME|PORT|ADDR|ADDRESS|DOMAIN)$/i;
+
 /** A variable whose name says it holds a credential. */
-const SECRET_NAME =
-  /(SECRET|PASS|PWD|TOKEN|API_?KEY|PRIVATE|CREDENTIAL|AUTH|SALT|COOKIE|SIGNING|ENCRYPTION|(^|_)KEY$|^KEY(_|$))/i;
+const isSecretName = (name: string): boolean =>
+  SECRET_WORD.test(name) || (AUTH_WORD.test(name) && !ADDRESS_NAME.test(name));
 
 /** Shapes of real credentials, wherever they appear. */
 const SECRET_SHAPES: readonly RegExp[] = [
@@ -248,7 +260,7 @@ function literalSecretInCommand(text: string): string | null {
   if (common !== null) return common;
   if (SECRET_FLAG.test(text)) return 'it passes a secret as a literal command-line argument';
   for (const match of text.matchAll(SECRET_ASSIGNMENT)) {
-    if (SECRET_NAME.test(match[1] ?? '') && !HARMLESS_VALUE.test(match[3] ?? '')) {
+    if (isSecretName(match[1] ?? '') && !HARMLESS_VALUE.test(match[3] ?? '')) {
       return `it assigns a literal value to ${match[1] ?? 'a secret variable'}`;
     }
   }
@@ -282,7 +294,7 @@ export function planCredentialViolations(plan: EnvironmentPlan): string[] {
         problems.push(`env.${name} refers to itself`);
       }
     }
-    const secretName = SECRET_NAME.test(name);
+    const secretName = isSecretName(name);
     const refersToGenerated = [...value.matchAll(REFERENCE)].some((m) => generated.has(m[1] ?? ''));
     const harmless = value === '' || HARMLESS_VALUE.test(value);
     if (secretName && !harmless && !(isOnlyReferences(value) && refersToGenerated)) {

@@ -49,6 +49,12 @@ export class Outbox {
     this.publish({ type: 'thread', id: threadId });
   }
 
+  /** A deleted thread: the lists drop it, an open page finds it gone. */
+  threadDeleted(threadId: string): void {
+    this.publish({ type: 'thread', id: threadId });
+    this.publish({ type: 'overview' });
+  }
+
   taskChanged(task: Pick<Task, 'id' | 'threadId'>): void {
     this.publish({ type: 'task', id: task.id });
     this.publish({ type: 'thread', id: task.threadId });

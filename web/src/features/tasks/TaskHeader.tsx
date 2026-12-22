@@ -34,6 +34,7 @@ export function TaskHeader({ task, now }: TaskHeaderProps) {
   const cancel = useCancelTask();
   const [pending, setPending] = useState<Pending>(null);
 
+  const research = task.kind === 'research';
   const paused = overview !== undefined && usageLevel(overview.usage) === 'paused';
   const hasRunningRun = task.runs.some((run) => run.status === 'running');
   // Same rule as the engine's RetryStage: Failed or a stage with a worker.
@@ -63,7 +64,8 @@ export function TaskHeader({ task, now }: TaskHeaderProps) {
       <p className={styles.id}>{task.id}</p>
       <div className={styles.titleRow}>
         <h1 className={styles.title}>{task.title}</h1>
-        <StageBadge stage={task.stage} working={task.working} />
+        <StageBadge stage={task.stage} working={task.working} kind={task.kind} />
+        {research ? <span className={styles.kind}>Research</span> : null}
       </div>
 
       <dl className={styles.facts}>
@@ -71,24 +73,28 @@ export function TaskHeader({ task, now }: TaskHeaderProps) {
           <dt>Waiting for</dt>
           <dd>{task.waitingFor}</dd>
         </div>
-        <div>
-          <dt>Branch</dt>
-          <dd>
-            <code>{task.branch}</code>
-          </dd>
-        </div>
-        <div>
-          <dt>PR</dt>
-          <dd>
-            {task.prUrl !== null && task.prNumber !== null ? (
-              <a href={task.prUrl} target="_blank" rel="noreferrer">
-                #{task.prNumber}
-              </a>
-            ) : (
-              '—'
-            )}
-          </dd>
-        </div>
+        {research ? null : (
+          <>
+            <div>
+              <dt>Branch</dt>
+              <dd>
+                <code>{task.branch}</code>
+              </dd>
+            </div>
+            <div>
+              <dt>PR</dt>
+              <dd>
+                {task.prUrl !== null && task.prNumber !== null ? (
+                  <a href={task.prUrl} target="_blank" rel="noreferrer">
+                    #{task.prNumber}
+                  </a>
+                ) : (
+                  '—'
+                )}
+              </dd>
+            </div>
+          </>
+        )}
         <div>
           <dt>Thread</dt>
           <dd>

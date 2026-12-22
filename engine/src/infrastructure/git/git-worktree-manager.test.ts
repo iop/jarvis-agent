@@ -1,3 +1,4 @@
+import { NonRetryableStartError } from '../../application/errors.js';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -67,6 +68,16 @@ describe('GitWorktreeManager', () => {
     expect(git(b.path, 'status', '--porcelain')).toBe('');
   });
 
+  describe('createForResearch (docs/specs/research-tasks.md)', () => {
+    it('without a repo is an empty directory that is no repository and holds no branch', async () => {
+      const wt = await manager().createForResearch('T-5', null);
+      expect(wt).toEqual({ branch: '', path: join(worktreesDir, 'T-5') });
+      expect(existsSync(wt.path)).toBe(true);
+      expect(existsSync(join(wt.path, 'a.txt'))).toBe(false);
+      expect(git(repo, 'branch', '--list', 'jarvis/*')).toBe('');
+    });
+  });
+
   it('rejects invalid task ids', async () => {
     for (const id of ['', 'T-', '../evil', 'T-1; rm -rf', 'x/T-1', '--force']) {
       await expect(manager().create(id)).rejects.toThrow(/Invalid task id/);
@@ -122,6 +133,20 @@ describe('GitWorktreeManager', () => {
       expect(existsSync(join(reposRoot, 'owner', 'target'))).toBe(true);
     });
 
+    it('createForResearch: a detached checkout of the base, with no jarvis/ branch (research)', async () => {
+      const wt = await managerWithTargetRepos().createForResearch('T-5', {
+        owner: 'owner',
+        name: 'target',
+      });
+      expect(wt).toEqual({ branch: 'main', path: join(worktreesDir, 'T-5') });
+      expect(existsSync(join(wt.path, 'b.txt'))).toBe(true);
+      expect(git(wt.path, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('HEAD');
+      expect(git(join(reposRoot, 'owner', 'target'), 'branch', '--list', 'jarvis/*')).toBe('');
+      expect(
+        await managerWithTargetRepos().createForResearch('T-5', { owner: 'owner', name: 'target' }),
+      ).toEqual(wt);
+    });
+
     it('never touches the default repo.path when a target repo is given', async () => {
       await managerWithTargetRepos().create('T-5', { owner: 'owner', name: 'target' });
       expect(existsSync(join(worktreesDir, 'T-5', 'a.txt'))).toBe(false);
@@ -135,13 +160,15 @@ describe('GitWorktreeManager', () => {
     it('rejects a target repo outside the allow-list without cloning', async () => {
       await expect(
         managerWithTargetRepos().create('T-6', { owner: 'someone', name: 'else' }),
-      ).rejects.toThrow();
+      ).rejects.toBeInstanceOf(NonRetryableStartError);
       expect(existsSync(join(reposRoot, 'someone'))).toBe(false);
     });
 
     it('fails clearly when targetRepo is given but clone-on-demand is not configured', async () => {
-      await expect(manager().create('T-7', { owner: 'owner', name: 'target' })).rejects.toThrow(
-        /clone-on-demand is not configured/,
+      await expect(manager().create('T-7', { owner: 'owner', name: 'target' })).rejects.toSatisfy(
+        (error: unknown) =>
+          error instanceof NonRetryableStartError &&
+          /clone-on-demand is not configured/.test(error.message),
       );
     });
   });

@@ -107,6 +107,48 @@ function contract(name: string, make: () => Repositories): void {
       });
     });
 
+    describe('deleting a message', () => {
+      it('removes exactly that row, so a queued owner message leaves the worker queue', async () => {
+        const repos = make();
+        await seedThread(repos);
+        const task = await seedTask(repos, 'T-1');
+        const queued = { text: 'go', delivery: 'queued' };
+        await repos.messages.add(message('m-1', { kind: 'owner', taskId: task.id, body: queued }));
+        await repos.messages.add(message('m-2', { kind: 'owner', taskId: task.id, body: queued }));
+
+        await repos.messages.delete('m-1');
+        await repos.messages.delete('m-missing');
+
+        expect(await repos.messages.get('m-1')).toBeNull();
+        expect((await repos.messages.queuedWorkerInput(task.id)).map((m) => m.id)).toEqual(['m-2']);
+      });
+    });
+
+    describe('deleting a thread', () => {
+      it('removes the thread with its tasks, runs, events, journal, permissions, watches and messages, and nothing else', async () => {
+        const repos = make();
+        await seedThread(repos);
+        await seedThread(repos, 'th-2');
+        const task = await seedTask(repos, 'T-1');
+        await seedTask(repos, 'T-2', {}, 'th-2');
+        await repos.journal.append(taskEvent(task.id, 'created', at(0), 'system'));
+        await repos.messages.add(message('m-1', { taskId: task.id }));
+        await seedRun(repos, 'r-1', { taskId: task.id });
+        await repos.runs.appendEvent('r-1', text('hi'), at(1));
+
+        await repos.threads.deleteWithContents(THREAD);
+
+        expect(await repos.threads.get(THREAD)).toBeNull();
+        expect(await repos.tasks.get(task.id)).toBeNull();
+        expect(await repos.journal.list(task.id)).toEqual([]);
+        expect(await repos.messages.listByThread(THREAD)).toEqual([]);
+        expect(await repos.runs.get('r-1')).toBeNull();
+        expect(await repos.runs.events('r-1')).toEqual([]);
+        expect(await repos.threads.get('th-2')).not.toBeNull();
+        expect(await repos.tasks.get('T-2')).not.toBeNull();
+      });
+    });
+
     describe('tasks', () => {
       it('hands out sequential T-<n> ids', async () => {
         const repos = make();
@@ -304,6 +346,11 @@ function contract(name: string, make: () => Repositories): void {
           }),
         );
         await repos.messages.add(message('plain', { kind: 'jarvis', threadId: 'th-4' }));
+        // A card of a cancelled task takes no answer, so its thread waits for nobody.
+        await seedTask(repos, 'T-4', { stage: 'Cancelled' }, 'th-4');
+        await repos.messages.add(
+          message('dead', { kind: 'question', taskId: 'T-4', threadId: 'th-4', at: at(1) }),
+        );
 
         expect(await repos.messages.threadsWithOpenCards()).toEqual(['th-2', 'th-1']);
       });
@@ -679,6 +726,14 @@ function contract(name: string, make: () => Repositories): void {
           expect(total.runs).toBe(3);
         });
 
+        it('lists the recorded model ids, the most recently used first', async () => {
+          const repos = make();
+          await seedReportRuns(repos);
+
+          expect(await repos.runs.recentModelIds(10)).toHaveLength(2);
+          expect(await repos.runs.recentModelIds(1)).toHaveLength(1);
+        });
+
         it('returns no rows and a zero total for an empty window', async () => {
           const repos = make();
           await seedReportRuns(repos);
@@ -693,7 +748,7 @@ function contract(name: string, make: () => Repositories): void {
         });
       });
 
-      it('sums the tokens of runs started at or after a moment', async () => {
+      it('sums the tokens of runs started at or after a moment, cache reads at a tenth', async () => {
         const repos = make();
         await seedThread(repos);
         const tokens = (input: number, output: number, cacheWrite: number, cacheRead: number) => ({
@@ -706,8 +761,8 @@ function contract(name: string, make: () => Repositories): void {
         await seedRun(repos, 'r-1', { startedAt: at(0), usage: tokens(100, 200, 300, 400) });
         await seedRun(repos, 'r-2', { startedAt: at(10), usage: tokens(1, 2, 3, 4) });
         await seedRun(repos, 'r-3', { startedAt: at(20), usage: tokens(10, 20, 30, 40) });
-        expect(await repos.runs.tokensSince(at(10))).toBe(110);
-        expect(await repos.runs.tokensSince(at(0))).toBe(1110);
+        expect(await repos.runs.tokensSince(at(10))).toBeCloseTo(70.4);
+        expect(await repos.runs.tokensSince(at(0))).toBeCloseTo(710.4);
         expect(await repos.runs.tokensSince(at(21))).toBe(0);
       });
 
@@ -775,6 +830,115 @@ function contract(name: string, make: () => Repositories): void {
         expect(await seqs(['error'], 1)).toEqual([]);
         expect(await seqs([], 1)).toEqual([]);
       });
+
+      it('returns only the step calls and their results, keeping only the usage block of the content', async () => {
+        const repos = make();
+        await seedThread(repos);
+        await seedRun(repos, 'r-1');
+        await seedRun(repos, 'r-2');
+        await seedRun(repos, 'r-3');
+        const use = (toolUseId: string, name: string, parentToolUseId?: string): RunEventBody => ({
+          kind: 'tool_use',
+          payload: { toolUseId, name, input: { skill: 'zod' } },
+          ...(parentToolUseId === undefined ? {} : { parentToolUseId }),
+        });
+        const answer = (
+          toolUseId: string,
+          isError = false,
+          content = 'long output',
+        ): RunEventBody => ({
+          kind: 'tool_result',
+          payload: { toolUseId, content, isError },
+        });
+        const usage = '<usage>subagent_tokens: 30406\ntool_uses: 8\nduration_ms: 14318</usage>';
+        await repos.runs.appendEvent('r-1', use('a1', 'Agent'), at(1));
+        await repos.runs.appendEvent('r-1', use('b1', 'Bash'), at(2));
+        await repos.runs.appendEvent('r-1', use('s1', 'Skill', 'a1'), at(3));
+        await repos.runs.appendEvent('r-1', answer('b1'), at(4));
+        await repos.runs.appendEvent('r-1', answer('s1'), at(5));
+        await repos.runs.appendEvent('r-1', text('a'), at(6));
+        await repos.runs.appendEvent(
+          'r-1',
+          answer('a1', true, `long report\nagentId: x\n${usage}`),
+          at(7),
+        );
+        // The same tool use id in another run is not a step call there.
+        await repos.runs.appendEvent('r-2', use('a1', 'Bash'), at(8));
+        await repos.runs.appendEvent('r-2', answer('a1'), at(9));
+        await repos.runs.appendEvent('r-3', use('t1', 'Task'), at(10));
+
+        const found = await repos.runs.stepEvents(['r-1', 'r-2', 'r-3']);
+
+        expect([...found.keys()].sort()).toEqual(['r-1', 'r-3']);
+        expect(found.get('r-1')?.map((e) => e.seq)).toEqual([0, 2, 4, 6]);
+        expect(found.get('r-1')?.[1]).toMatchObject({ parentToolUseId: 'a1', at: at(3) });
+        expect(found.get('r-1')?.[3]).toEqual({
+          kind: 'tool_result',
+          payload: { toolUseId: 'a1', content: usage, isError: true },
+          seq: 6,
+          runId: 'r-1',
+          at: at(7),
+        });
+        expect(found.get('r-3')?.map((e) => e.seq)).toEqual([0]);
+        expect((await repos.runs.stepEvents([])).size).toBe(0);
+      });
+
+      it('counts failed tool calls and Jarvis refusal codes, never their content (ADR-0034)', async () => {
+        const repos = make();
+        await seedThread(repos);
+        await seedRun(repos, 'r-1');
+        await seedRun(repos, 'r-2');
+        const call = async (
+          runId: string,
+          id: string,
+          name: string,
+          content: string,
+          isError: boolean,
+          minute: number,
+        ) => {
+          await repos.runs.appendEvent(
+            runId,
+            { kind: 'tool_use', payload: { toolUseId: id, name, input: { secret: 'IN-MARK' } } },
+            at(minute),
+          );
+          await repos.runs.appendEvent(
+            runId,
+            { kind: 'tool_result', payload: { toolUseId: id, content, isError } },
+            at(minute + 1),
+          );
+        };
+        await call('r-1', 'b1', 'Bash', 'OUT-MARK exit 1', true, 1);
+        await call('r-1', 'b2', 'Bash', 'OUT-MARK exit 2', true, 3);
+        await call('r-1', 'b3', 'Bash', 'fine', false, 5);
+        await call(
+          'r-1',
+          'j1',
+          'mcp__jarvis__open_pr',
+          '{"ok":false,"reason":"checks_failed","tail":"OUT-MARK"}',
+          false,
+          7,
+        );
+        await call('r-1', 'j2', 'mcp__jarvis__open_pr', '{"ok": true, "number": 3}', false, 9);
+        await call(
+          'r-1',
+          'j3',
+          'mcp__jarvis__post_update',
+          '{"ok":false,"reason":"Not A Code"}',
+          false,
+          11,
+        );
+        // Not a Jarvis tool: its "ok": false is not a refusal.
+        await call('r-2', 'x1', 'mcp__other__tool', '{"ok":false,"reason":"nope"}', false, 13);
+
+        const found = await repos.runs.toolFailures(['r-1', 'r-2']);
+
+        expect([...found].sort((a, b) => a.tool.localeCompare(b.tool))).toEqual([
+          { runId: 'r-1', tool: 'Bash', errors: 2, refusals: {} },
+          { runId: 'r-1', tool: 'mcp__jarvis__open_pr', errors: 0, refusals: { checks_failed: 1 } },
+        ]);
+        expect(JSON.stringify(found)).not.toMatch(/MARK/);
+        expect(await repos.runs.toolFailures([])).toEqual([]);
+      });
     });
 
     describe('permissions', () => {
@@ -809,6 +973,34 @@ function contract(name: string, make: () => Repositories): void {
           'p-early',
           'p-late',
         ]);
+      });
+
+      it('lists the requests of one task oldest first (ADR-0034)', async () => {
+        const repos = make();
+        await seedThread(repos);
+        await seedTask(repos, 'T-1');
+        await seedRun(repos, 'r-1');
+        const request = (id: string, taskId: string | null, minutes: number) =>
+          requestPermission({
+            id,
+            runId: 'r-1',
+            threadId: THREAD,
+            taskId,
+            tool: 'Bash',
+            description: `run ${id}`,
+            input: {},
+            at: at(minutes),
+            timeoutMinutes: 30,
+          });
+        await repos.permissions.save(request('p-2', 'T-1', 5));
+        await repos.permissions.save(request('p-1', 'T-1', 1));
+        await repos.permissions.save(request('p-x', null, 2));
+
+        expect((await repos.permissions.listByTask('T-1')).map((p) => p.id)).toEqual([
+          'p-1',
+          'p-2',
+        ]);
+        expect(await repos.permissions.listByTask('T-9')).toEqual([]);
       });
     });
 

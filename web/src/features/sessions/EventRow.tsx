@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { Collapsible } from '../../components/Collapsible';
 import { Markdown } from '../../components/Markdown';
 import { toolDurationMs, type TimelineItem } from './timeline';
@@ -31,8 +31,58 @@ function Truncated({ hidden }: { hidden: number }) {
 
 const time = (at: string) => {
   const date = new Date(at);
-  return Number.isNaN(date.getTime()) ? at : date.toLocaleTimeString();
+  return Number.isNaN(date.getTime())
+    ? at
+    : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 };
+
+/** The left meta column: what kind of event it is, and when. */
+function metaLabel(item: TimelineItem): { text: string; tone?: 'error' } {
+  switch (item.type) {
+    case 'text':
+      return { text: 'Message' };
+    case 'tool':
+      return { text: 'Tool' };
+    case 'permission':
+      return { text: 'Permission' };
+    case 'system':
+      return { text: 'System' };
+    case 'result':
+      return item.isError
+        ? { text: '✕ Run ended with error', tone: 'error' }
+        : { text: 'Turn finished' };
+    case 'error':
+      return { text: '✕ Error', tone: 'error' };
+  }
+}
+
+/** A long body shows a few lines and a named toggle; the toggle appears only when the text overflows. */
+function Clamped({ children }: { children: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && !expanded) setOverflows(el.scrollHeight > el.clientHeight + 1);
+  }, [children, expanded]);
+  return (
+    <>
+      <p ref={ref} className={`${styles.clamp} ${expanded ? styles.clampOpen : ''}`}>
+        {children}
+      </p>
+      {overflows || expanded ? (
+        <button
+          type="button"
+          className={styles.toggle}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? 'Show less' : 'Show more'}
+        </button>
+      ) : null}
+    </>
+  );
+}
 
 interface EventRowProps {
   item: TimelineItem;
@@ -41,13 +91,24 @@ interface EventRowProps {
 }
 
 function EventRowView({ item, current = false, nested = false }: EventRowProps) {
+  const meta = metaLabel(item);
   return (
     <li
       id={`ev-${item.base.key}`}
       className={`${styles.row} ${nested ? styles.nested : ''} ${current ? styles.current : ''}`}
       aria-current={current ? 'true' : undefined}
     >
-      <Body item={item} />
+      <div className={styles.meta}>
+        <time className={styles.time} dateTime={item.base.at}>
+          {time(item.base.at)}
+        </time>
+        <span className={`${styles.label} ${meta.tone === 'error' ? styles.errorText : ''}`}>
+          {meta.text}
+        </span>
+      </div>
+      <div className={styles.body}>
+        <Body item={item} />
+      </div>
     </li>
   );
 }
@@ -69,7 +130,6 @@ function Body({ item }: { item: TimelineItem }) {
         <div className={styles.text}>
           <Markdown>{shown}</Markdown>
           <Truncated hidden={hidden} />
-          <time className={styles.time}>{time(item.base.at)}</time>
         </div>
       );
     }
@@ -78,31 +138,29 @@ function Body({ item }: { item: TimelineItem }) {
     case 'permission':
       return (
         <p className={styles.line}>
-          <span className={styles.label}>Permission</span> {item.toolName}:{' '}
-          <strong>{decisionText(item.decision)}</strong>
+          {item.toolName}: <strong>{decisionText(item.decision)}</strong>
         </p>
       );
     case 'system':
       return (
         <p className={`${styles.line} ${styles.muted}`}>
-          <span className={styles.label}>System</span> {item.subtype}
+          {item.subtype}
           {item.message ? ` — ${item.message}` : ''}
         </p>
       );
     case 'result':
       return (
-        <p className={`${styles.line} ${item.isError ? styles.errorText : styles.muted}`}>
-          <span className={styles.label}>
-            {item.isError ? '✕ Run ended with error' : 'Turn finished'}
-          </span>{' '}
-          {item.subtype} · {item.turns} turns · {formatDuration(item.durationMs)}
-          {item.text ? ` — ${capped(item.text, 2000).shown}` : ''}
-        </p>
+        <div className={styles.result}>
+          <p className={`${styles.line} ${item.isError ? styles.errorText : styles.muted}`}>
+            {item.subtype} · {item.turns} turns · {formatDuration(item.durationMs)}
+          </p>
+          {item.text ? <Clamped>{capped(item.text, 2000).shown}</Clamped> : null}
+        </div>
       );
     case 'error':
       return (
         <p role="alert" className={`${styles.line} ${styles.errorText}`}>
-          <span className={styles.label}>✕ Error</span> {capped(item.message, MAX_TEXT_CHARS).shown}
+          {capped(item.message, MAX_TEXT_CHARS).shown}
         </p>
       );
   }
@@ -131,7 +189,7 @@ function ToolCall({ item }: { item: Extract<TimelineItem, { type: 'tool' }> }) {
   return (
     <div className={styles.tool}>
       <p className={styles.line}>
-        <span className={styles.label}>Tool</span> <strong>{item.name}</strong>
+        <strong>{item.name}</strong>
         {item.subagent ? <span className={styles.subagent}>subagent: {item.subagent}</span> : null}
         <span className={failed ? styles.errorText : styles.ok}>
           {item.result ? (failed ? '✕ error' : '✓ ok') : '… running'}

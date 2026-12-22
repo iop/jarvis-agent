@@ -1,0 +1,64 @@
+/* MB-1, MB-3, MB-11: the phone's top bar. Rendered only by the shell below 720 px. */
+.bar {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: calc(var(--header-height) + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) var(--space-3) 0 var(--space-2);
+  background: var(--color-window);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.menu {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  color: var(--color-text-1);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+}
+
+.menu:hover {
+  background: var(--surface-hover);
+}
+
+.menu:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+/* The count of threads waiting for the owner: a number, so colour is not the only signal. */
+.badge {
+  position: absolute;
+  inset-block-start: 0.25rem;
+  inset-inline-end: 0.125rem;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  padding: 0 0.25rem;
+  color: var(--color-on-primary);
+  font-size: 0.6875rem;
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.125rem;
+  text-align: center;
+  background: var(--color-wait);
+  border-radius: var(--radius-pill);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-strong);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

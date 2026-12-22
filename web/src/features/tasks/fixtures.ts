@@ -8,6 +8,7 @@ export const task = (patch: Partial<TaskDto> = {}): TaskDto => ({
   id: 'T-12',
   threadId: 'th-1',
   title: 'Add the export page',
+  kind: 'build',
   stage: 'Implementing',
   working: false,
   held: false,

@@ -150,3 +150,26 @@ export function interruptRun(run: Run, at: IsoTime): Run {
   }
   return { ...run, status: 'interrupted', stopReason: 'killed', finishedAt: at };
 }
+
+/**
+ * The CLI's `modelUsage` on a resumed session counts the whole session, earlier runs included. A run
+ * keeps only its own share: the cumulative figures minus what the session's earlier runs recorded,
+ * per model and field, never below zero. Models left with nothing are dropped.
+ */
+export function ownModelUsage(cumulative: ModelUsage, earlier: readonly ModelUsage[]): ModelUsage {
+  const own: Record<string, ModelUsage[string]> = {};
+  for (const [model, usage] of Object.entries(cumulative)) {
+    const before = earlier.map((runUsage) => runUsage[model]).filter((u) => u !== undefined);
+    const minus = (field: keyof typeof usage) =>
+      Math.max(0, usage[field] - before.reduce((sum, u) => sum + u[field], 0));
+    const entry = {
+      input: minus('input'),
+      output: minus('output'),
+      cacheRead: minus('cacheRead'),
+      cacheWrite: minus('cacheWrite'),
+      costUsd: minus('costUsd'),
+    };
+    if (Object.values(entry).some((value) => value > 0)) own[model] = entry;
+  }
+  return own;
+}

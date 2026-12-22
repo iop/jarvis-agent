@@ -36,6 +36,7 @@ test('message to draft PR: chat, approval, tasks, task detail', async ({ page })
 
   await row.getByRole('link', { name: 'T-1' }).click();
   await expect(page).toHaveURL(/\/tasks\/T-1/);
+  await page.getByRole('link', { name: 'Spec & artifacts' }).click();
   const tabs = page.getByRole('tablist', { name: 'Artifacts' });
   for (const name of ['context.md', 'spec.md', 'plan.md', 'tasks.md']) {
     await expect(tabs.getByRole('tab', { name })).toBeVisible();
@@ -46,8 +47,10 @@ test('message to draft PR: chat, approval, tasks, task detail', async ({ page })
   await expect(panel.getByRole('table')).toBeVisible();
   await expect(panel.getByRole('cell', { name: '/about' })).toBeVisible();
 
+  await page.getByRole('link', { name: /^Runs & tokens/ }).click();
   await expect(page.getByRole('heading', { name: 'Runs' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'worker' }).first()).toBeVisible();
+  await page.getByRole('link', { name: 'Journal' }).click();
   await expect(
     page.getByRole('list', { name: 'Task journal' }).getByRole('listitem'),
   ).not.toHaveCount(0);

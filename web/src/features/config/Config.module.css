@@ -1,57 +1,140 @@
 .page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  padding: var(--space-6) var(--page-pad) var(--space-7);
+  composes: page from '../../components/Page.module.css';
 }
 
 .title {
-  margin: 0;
-  font-size: var(--font-size-xl);
-  font-weight: 650;
+  composes: title from '../../components/Page.module.css';
 }
 
 .section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-5);
-  background: var(--color-surface);
-  background-image: var(--glass-highlight);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
+  composes: section from '../../components/Page.module.css';
 }
 
 .sectionTitle {
+  composes: sectionTitle from '../../components/Page.module.css';
+}
+
+/* One card per section; blocks inside it are separated by space and hairlines, not by more cards. */
+.card {
+  composes: card from '../../components/Page.module.css';
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-5);
+}
+
+.cardFlush {
+  composes: card from '../../components/Page.module.css';
+  overflow-x: auto;
+  background: none;
+  border-radius: 0;
+  border-block: 1px solid var(--color-line);
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.subTitle {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--letter-spacing-caps);
-  text-transform: uppercase;
+  font-weight: var(--font-weight-medium);
+}
+
+/* Label / value rows. */
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.rowItem {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: baseline;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-line);
+  font-size: var(--font-size-sm);
+}
+
+.rowItem:first-child {
+  padding-top: 0;
+}
+
+.rowItem:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.rowItem dt {
+  color: var(--color-text-muted);
+}
+
+.rowItem dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .table {
   width: 100%;
   border-collapse: collapse;
+  font-size: var(--font-size-sm);
 }
 
 .table th,
 .table td {
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
   text-align: left;
-  border-bottom: 1px solid var(--color-border);
+  vertical-align: baseline;
+  border-bottom: 1px solid var(--color-line);
 }
 
-.table th {
+.table th:first-child,
+.table td:first-child {
+  padding-inline-start: var(--space-5);
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-inline-end: var(--space-5);
+}
+
+.table thead th {
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--letter-spacing-caps);
-  text-transform: uppercase;
-  background: var(--color-surface-raised);
+  font-weight: var(--font-weight-medium);
+}
+
+.table tbody th {
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.table tbody td:nth-child(2) {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.table tbody td:last-child {
+  color: var(--color-text-muted);
+}
+
+.table tbody tr:hover {
+  background: var(--surface-hover);
+}
+
+.footnote {
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  border-top: 1px solid var(--color-line);
 }
 
 .muted {
@@ -62,26 +145,34 @@
 
 .mono {
   font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .warning {
   margin: 0;
   padding: var(--space-2) var(--space-3);
-  color: var(--color-warning);
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning);
-  border-radius: var(--radius-sm);
+  color: var(--color-wait);
+  font-size: var(--font-size-sm);
+  background: var(--tint-wait);
+  border: 1px solid var(--color-wait);
+  border-radius: var(--radius-control);
 }
 
 .errors {
   margin: 0;
   padding-left: var(--space-5);
   font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
 }
 
 .list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   margin: 0;
-  padding-left: var(--space-5);
+  padding: 0;
+  list-style: none;
 }
 
 .profileFile {
@@ -91,19 +182,15 @@
   gap: var(--space-2);
 }
 
-.profileFile + .profileFile {
-  margin-top: var(--space-4);
-}
-
 .profile {
   align-self: stretch;
   max-height: 20rem;
   /* Clamped in height only: a wide table or code line still scrolls sideways. */
   overflow-x: auto;
   overflow-y: hidden;
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-surface-muted);
-  border-radius: var(--radius-sm);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-chip);
+  border-radius: var(--radius-control);
 }
 
 .profile[data-expanded='true'] {
@@ -112,18 +199,26 @@
 
 /* Fades the last lines out so a clamped file does not look cut mid-sentence. */
 .profile[data-clipped='true'] {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 4rem), transparent);
+  mask-image: linear-gradient(to bottom, black calc(100% - 4rem), transparent);
 }
 
 .profileToggle {
   padding: 0;
-  color: var(--color-accent);
+  color: var(--color-text-2);
   background: none;
   border: 0;
+  font: inherit;
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   text-decoration: underline;
-  text-decoration-color: var(--color-accent-subtle);
+  text-decoration-color: var(--color-line-2);
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+@media (max-width: 40rem) {
+  .rowItem {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
 }

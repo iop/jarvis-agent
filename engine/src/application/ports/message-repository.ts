@@ -3,6 +3,11 @@ import type { Message } from '../../domain/index.js';
 export interface MessageRepository {
   get(id: string): Promise<Message | null>;
   add(message: Message): Promise<void>;
+  /**
+   * Remove one message for good. Nothing references a message by key; a queued owner message that is
+   * gone is never handed to a run, because runs read the queue from here.
+   */
+  delete(id: string): Promise<void>;
   /** Update an existing message (status card body, card answer, delivery state). */
   save(message: Message): Promise<void>;
   /** The single status message of a task (SLK-07), if it was created. */
@@ -19,6 +24,6 @@ export interface MessageRepository {
   threadsWithQueuedDispatcherInput(): Promise<readonly string[]>;
   /** Every message of the thread, oldest first. */
   listByThread(threadId: string): Promise<readonly Message[]>;
-  /** Threads that have a decision, question or permission card nobody answered yet. */
+  /** Threads with a decision, question or permission card that still waits; a cancelled task's card does not. */
   threadsWithOpenCards(): Promise<readonly string[]>;
 }

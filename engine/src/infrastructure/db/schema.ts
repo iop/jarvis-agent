@@ -8,6 +8,7 @@ import {
   TASK_STAGES,
   type ModelUsage,
 } from '@jarvis/shared';
+import type { SubscriptionWindow } from '../../domain/index.js';
 import { sql, type SQL } from 'drizzle-orm';
 import {
   bigint,
@@ -257,3 +258,15 @@ export const budgetResets = pgTable('budget_resets', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
   at: time('at').notNull(),
 });
+
+/** The CLI's latest report of the subscription's limits: one row (`id` 1) that is overwritten. */
+export const subscriptionLimits = pgTable(
+  'subscription_limits',
+  {
+    id: integer('id').primaryKey(),
+    fiveHour: jsonb('five_hour').$type<SubscriptionWindow | null>(),
+    sevenDay: jsonb('seven_day').$type<SubscriptionWindow | null>(),
+    observedAt: time('observed_at').notNull(),
+  },
+  (table) => [check('subscription_limits_single_row', sql`${table.id} = 1`)],
+);

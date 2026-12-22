@@ -29,6 +29,12 @@ export interface BaseComparisonDeps extends TaskDeps {
   readonly repoInfo: RepoInfo;
 }
 
+/** The folder a check command runs in: that of a leading `cd <folder> &&`, else the checkout root. */
+export function commandFolder(command: string): string {
+  const folder = /^cd\s+([\w./-]+)\s*&&/.exec(command.trim())?.[1] ?? '.';
+  return folder.startsWith('/') || folder.split('/').includes('..') ? '.' : folder;
+}
+
 /**
  * Which of the red commands are red on the merge base too, so not the task's to fix. Only the red
  * commands run, only the uncached ones, once per base sha, in a clean checkout the engine makes of
@@ -63,10 +69,13 @@ export async function redOnBase(
       const outcome = await deps.branchPublisher.withBaseCheckout(taskId, baseSha, async (dir) => {
         // A clean checkout has no node_modules: install from its lockfile first. If that cannot be
         // done the comparison is void (thrown below) and the red stays the task's.
-        const install = await deps.repoInfo.installCommand(dir);
-        if (install !== null) {
+        // The lockfile that counts is the one of the folder a command runs in (`cd client && …`).
+        for (const folder of new Set(todo.map(commandFolder))) {
+          const cwd = join(dir, folder);
+          const install = await deps.repoInfo.installCommand(cwd);
+          if (install === null) continue;
           const installed = await deps.checkRunner.run({
-            cwd: dir,
+            cwd,
             commands: [install],
             timeoutMs: input.timeoutMs,
             signal: input.signal,
@@ -75,7 +84,7 @@ export async function redOnBase(
           });
           const [result] = installed.results;
           if (installed.unavailable !== null || result === undefined || isRedResult(result)) {
-            throw new Error(`\`${install}\` did not succeed on the merge base`);
+            throw new Error(`\`${install}\` did not succeed on the merge base (${folder})`);
           }
         }
         return deps.checkRunner.run({

@@ -12,14 +12,39 @@ type ValidConfig = Extract<ConfigDto, { valid: true }>;
 
 const usd = (value: number) => `$${value.toFixed(2)}`;
 
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+/** A label over one card; `flush` lets a table run to the card's edges. */
+function Section({
+  id,
+  title,
+  flush = false,
+  children,
+}: {
+  id: string;
+  title: string;
+  flush?: boolean;
+  children: ReactNode;
+}) {
   return (
     <section className={styles.section} aria-labelledby={id}>
       <h2 id={id} className={styles.sectionTitle}>
         {title}
       </h2>
-      {children}
+      <div className={flush ? styles.cardFlush : styles.card}>{children}</div>
     </section>
+  );
+}
+
+/** Label / value rows, hairline-separated. */
+function Rows({ items }: { items: [string, ReactNode][] }) {
+  return (
+    <dl className={styles.rows}>
+      {items.map(([label, value]) => (
+        <div key={label} className={styles.rowItem}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -39,6 +64,11 @@ function limitRows(config: JarvisConfig): [string, string, string][] {
     ['ciFixRounds', String(limits.ciFixRounds), 'Rounds of fixing a failing CI run on an open PR'],
     ['reviewRounds', String(limits.reviewRounds), 'Rounds of addressing review comments'],
     ['taskTimeout', `${limits.taskTimeoutMinutes} min`, 'Wall-clock limit for one task'],
+    [
+      'autoContinueRuns',
+      String(limits.autoContinueRuns),
+      'Runs started automatically in a row when a worker ends one mid-task (0 = off)',
+    ],
     ['maxTurnsPerRun', String(limits.maxTurnsPerRun), 'Agent turns allowed in one run'],
     [
       'maxBudgetUsdPerRun',
@@ -91,8 +121,8 @@ function ProfileFile({ label, file }: { label: string; file: ValidConfig['profil
   }, [file.content, expanded]);
 
   return (
-    <div className={styles.profileFile}>
-      <h3 className={styles.sectionTitle}>{label}</h3>
+    <div className={`${styles.block} ${styles.profileFile}`}>
+      <h3 className={styles.subTitle}>{label}</h3>
       <p className={styles.muted}>
         <span className={styles.mono}>{file.path}</span>
         {file.modifiedAt ? (
@@ -109,6 +139,9 @@ function ProfileFile({ label, file }: { label: string; file: ValidConfig['profil
           <div
             ref={contentRef}
             className={styles.profile}
+            tabIndex={0}
+            role="region"
+            aria-label={`${label} contents`}
             data-expanded={expanded}
             data-clipped={overflows && !expanded}
           >
@@ -149,30 +182,29 @@ function ValidConfigView({ data }: { data: ValidConfig }) {
   return (
     <>
       <Section id="cfg-usage" title="Usage">
-        <UsageMeter usage={usage} variant="full" />
-        <h3 className={styles.sectionTitle}>By role</h3>
-        <ul className={styles.list}>
-          {Object.entries(usage.byRole).map(([role, cost]) => (
-            <li key={role}>
-              {role}: notional {usd(cost)}
-            </li>
-          ))}
-        </ul>
-        <h3 className={styles.sectionTitle}>By task</h3>
-        {usage.byTask.length === 0 ? (
-          <p className={styles.muted}>No spend today.</p>
-        ) : (
-          <ul className={styles.list}>
-            {usage.byTask.map((item) => (
-              <li key={item.taskId}>
-                {item.taskId}: notional {usd(item.costUsd)}
-              </li>
-            ))}
-          </ul>
-        )}
+        <UsageMeter usage={usage} />
+        <div className={styles.block}>
+          <h3 className={styles.subTitle}>By role</h3>
+          <Rows
+            items={Object.entries(usage.byRole).map(([role, cost]) => [
+              role,
+              `notional ${usd(cost)}`,
+            ])}
+          />
+        </div>
+        <div className={styles.block}>
+          <h3 className={styles.subTitle}>By task</h3>
+          {usage.byTask.length === 0 ? (
+            <p className={styles.muted}>No spend today.</p>
+          ) : (
+            <Rows
+              items={usage.byTask.map((item) => [item.taskId, `notional ${usd(item.costUsd)}`])}
+            />
+          )}
+        </div>
       </Section>
 
-      <Section id="cfg-limits" title="Limits">
+      <Section id="cfg-limits" title="Limits" flush>
         <table className={styles.table}>
           <thead>
             <tr>
@@ -193,24 +225,32 @@ function ValidConfigView({ data }: { data: ValidConfig }) {
             ))}
           </tbody>
         </table>
-        <p className={styles.muted}>
+        <p className={styles.footnote}>
           Config file <span className={styles.mono}>{data.path}</span> · last read{' '}
           <RelativeTime at={data.loadedAt} />. Values change in the file; this page is read-only.
         </p>
       </Section>
 
       <Section id="cfg-repo" title="Repository">
-        <dl>
-          <dt>Repository</dt>
-          <dd className={styles.mono}>{config.repo.path}</dd>
-          <dt>Base branch</dt>
-          <dd className={styles.mono}>{config.repo.baseBranch}</dd>
-          <dt>Check commands</dt>
-          <dd>
-            <StringList items={repository.checkCommands} empty="None found in AGENTS.md" />
-          </dd>
-          <dt>Dev command</dt>
-          <dd className={styles.mono}>{repository.devCommand ?? 'None found in AGENTS.md'}</dd>
+        <dl className={styles.rows}>
+          <div className={styles.rowItem}>
+            <dt>Repository</dt>
+            <dd className={styles.mono}>{config.repo.path}</dd>
+          </div>
+          <div className={styles.rowItem}>
+            <dt>Base branch</dt>
+            <dd className={styles.mono}>{config.repo.baseBranch}</dd>
+          </div>
+          <div className={styles.rowItem}>
+            <dt>Check commands</dt>
+            <dd>
+              <StringList items={repository.checkCommands} empty="None found in AGENTS.md" />
+            </dd>
+          </div>
+          <div className={styles.rowItem}>
+            <dt>Dev command</dt>
+            <dd className={styles.mono}>{repository.devCommand ?? 'None found in AGENTS.md'}</dd>
+          </div>
         </dl>
         {repository.warning ? (
           <p role="alert" className={styles.warning}>
@@ -225,10 +265,14 @@ function ValidConfigView({ data }: { data: ValidConfig }) {
       </Section>
 
       <Section id="cfg-allow" title="Allowlists">
-        <h3 className={styles.sectionTitle}>GitHub reviewers whose comments are handled</h3>
-        <StringList items={config.allowlist.githubReviewers} empty="No reviewers allowed" />
-        <h3 className={styles.sectionTitle}>Commands allowed without asking</h3>
-        <StringList items={config.allowlist.autoAllowedCommands} empty="No commands allowed" />
+        <div className={styles.block}>
+          <h3 className={styles.subTitle}>GitHub reviewers whose comments are handled</h3>
+          <StringList items={config.allowlist.githubReviewers} empty="No reviewers allowed" />
+        </div>
+        <div className={styles.block}>
+          <h3 className={styles.subTitle}>Commands allowed without asking</h3>
+          <StringList items={config.allowlist.autoAllowedCommands} empty="No commands allowed" />
+        </div>
       </Section>
     </>
   );
@@ -254,19 +298,21 @@ export function ConfigPage() {
           <h2 id="cfg-invalid" className={styles.sectionTitle}>
             Config is invalid
           </h2>
-          <p className={styles.muted}>
-            File <span className={styles.mono}>{data.path}</span>
-          </p>
-          <ul className={styles.errors} aria-label="Config errors">
-            {data.errors
-              .flatMap((entry) => entry.split('\n'))
-              .map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-          </ul>
-          <p role="alert" className={styles.warning}>
-            Tasks do not start until the config is fixed.
-          </p>
+          <div className={styles.card}>
+            <p className={styles.muted}>
+              File <span className={styles.mono}>{data.path}</span>
+            </p>
+            <ul className={styles.errors} aria-label="Config errors">
+              {data.errors
+                .flatMap((entry) => entry.split('\n'))
+                .map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+            </ul>
+            <p role="alert" className={styles.warning}>
+              Tasks do not start until the config is fixed.
+            </p>
+          </div>
         </section>
       )}
     </div>

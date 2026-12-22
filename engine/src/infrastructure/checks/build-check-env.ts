@@ -17,6 +17,12 @@ export function buildCheckEnv(source: EnvSource): NodeJS.ProcessEnv {
     const value = source[name];
     if (value !== undefined) env[name] = value;
   }
+  // The worker's shell reads the login profile, which adds the user's own tools (uv, pipx); a service has
+  // no profile. Last on the PATH, so nothing there can replace a system command.
+  const home = source['HOME'];
+  if (home !== undefined && home !== '') {
+    env['PATH'] = [env['PATH'], `${home}/.local/bin`].filter(Boolean).join(':');
+  }
   env['CI'] = 'true';
   return env;
 }

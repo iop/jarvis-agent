@@ -12,8 +12,17 @@ export interface RunContext {
    * worker is denied writing there even before the plugin exists.
    */
   readonly ownerPluginDir?: string;
+  /** ADR-0032: where the owner's chat attachments live; no run may edit or write there (ATT-19). */
+  readonly attachmentsDir?: string;
   /** True when `ownerPluginDir` is a plugin (has `.claude-plugin/plugin.json`): every run loads it after `agentDir`. */
   readonly ownerPluginPresent?: boolean;
+  /**
+   * `~/.jarvis/plugins`: third-party plugins the owner installed by hand (ADR-0031). Always set, because
+   * a worker is denied writing there even before a plugin exists.
+   */
+  readonly vendorPluginsDir?: string;
+  /** The plugins in `vendorPluginsDir` that have a manifest: each one is loaded after the owner plugin. */
+  readonly vendorPluginDirs?: readonly string[];
   /** `~/.jarvis/runs/<runId>`: holds `system.md`, `mcp.json`, `settings.json`. */
   readonly runDir: string;
   readonly config: Pick<JarvisConfig, 'repo' | 'allowlist' | 'telemetry' | 'ui'>;

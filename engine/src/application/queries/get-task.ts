@@ -1,4 +1,4 @@
-import type { TaskDetailDto } from '@jarvis/shared';
+import { deriveRunSteps, type TaskDetailDto } from '@jarvis/shared';
 import { NotFoundError } from '../errors.js';
 import type { ArtifactStore } from '../ports/artifact-store.js';
 import type { ConfigProvider } from '../ports/config-provider.js';
@@ -33,13 +33,15 @@ export class GetTask {
       const task = await tx.tasks.get(id);
       if (task === null) throw new NotFoundError('task', id);
       const watch = task.pr === null ? null : await tx.watches.get(id);
+      const runs = await tx.runs.listByTask(id);
       return {
         task,
         watch,
         waitingFor: await this.waiting.of(tx, task, watch),
         totals: (await tx.runs.totalsByTask()).get(id),
         working: await workingTasks(tx),
-        runs: await tx.runs.listByTask(id),
+        runs,
+        stepEvents: await tx.runs.stepEvents(runs.map((run) => run.id)),
         journal: await tx.journal.entries(id),
       };
     });
@@ -57,7 +59,11 @@ export class GetTask {
       stages,
       pullRequest: pullRequestOf(task, watch),
       runs: found.runs.map((run) =>
-        toRunDto(run, { stage: stageAt(stages, run.startedAt), maxTurns: limits.maxTurnsPerRun }),
+        toRunDto(run, {
+          stage: stageAt(stages, run.startedAt),
+          maxTurns: limits.maxTurnsPerRun,
+          steps: deriveRunSteps(found.stepEvents.get(run.id) ?? [], run.status !== 'running'),
+        }),
       ),
       journal: journal.map((entry) => ({
         id: String(entry.seq),

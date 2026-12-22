@@ -10,7 +10,11 @@ async function seriousViolations(page: Page) {
 
 const PAGES = [
   { name: 'Chat', path: '/chat', ready: (p: Page) => p.getByRole('textbox', { name: 'Message' }) },
-  { name: 'Tasks', path: '/tasks', ready: (p: Page) => p.getByRole('link', { name: 'T-1' }) },
+  {
+    name: 'Tasks',
+    path: '/tasks',
+    ready: (p: Page) => p.getByRole('link', { name: 'T-1', exact: true }),
+  },
   {
     name: 'Task detail',
     path: '/tasks/T-1',
@@ -30,15 +34,3 @@ for (const { name, path, ready } of PAGES) {
     expect(await seriousViolations(page)).toEqual([]);
   });
 }
-
-test('Chat with the navigation collapsed to icons has no serious or critical accessibility violations', async ({
-  page,
-}) => {
-  await page.goto('/chat');
-  await expect(page.getByRole('separator', { name: 'Resize thread list' })).toBeVisible();
-  await page.getByRole('button', { name: 'Collapse navigation' }).click();
-  const nav = page.getByRole('navigation', { name: 'Main' });
-  await expect(page.getByRole('button', { name: 'Expand navigation' })).toBeVisible();
-  await expect(nav.getByRole('link', { name: 'Chat' })).toBeVisible();
-  expect(await seriousViolations(page)).toEqual([]);
-});

@@ -1,7 +1,7 @@
 ---
 status: draft
 date: 2026-10-26
-owner: Ivan Lapa
+owner: owner
 plan: TBD — after UI design
 ---
 
@@ -55,6 +55,9 @@ Cost in the CLI on a subscription is notional: the owner pays no real money for 
 it as `notional $` to avoid confusing it with an API bill.
 
 ## Navigation and shell
+
+> Superseded in layout by [`web-ui-graphite.md`](web-ui-graphite.md) (Graphite): the routes below stay; the
+> header and nav column give way to one sidebar.
 
 Left-hand navigation with five items plus two service items at the bottom:
 
@@ -127,6 +130,10 @@ After an answer, decision, question and permission cards become inactive and sho
 **Thread actions (the `⋯` menu):** `Status` (DSP-05), `Hold task` / `Resume task` (DSP-11), `Cancel task` (DSP-06, with confirmation), `Open task`, `Open dispatcher session`.
 
 **Thread header, task controls:** a `⏸ On hold` mark while the task is held (DSP-11) and a model selector (`Fable`, `Opus`, `Sonnet`, `Haiku`; DSP-12) that shows the model the task is pinned to — for a task with none, `<configured model> (default)` — and is read-only once the task is over. An archived thread carries an `Archived` mark; the `⋯` menu has `Archive thread` / `Unarchive thread`. An owner message that waits for the task's worker shows `queued` and a `Send now` button (DSP-10).
+
+**Deleting a message (THR-DEL-02):** every message in the feed (the owner's bubble, Jarvis's text, a system line) has a small trash button, `Delete message`, shown on hover and focus and always, faintly, on touch. It opens a confirmation (`Delete this message?`, `It is removed permanently.`, danger `Delete`). `DELETE /api/threads/:threadId/messages/:messageId` answers 204; 404 when the message is not in that thread; 409 `Answer or dismiss this card first` for a decision, question or permission card that has no answer yet (the web shows no button there, and shows the server's message in the dialog if it is refused anyway). Only the message row goes: nothing else points at a message, journals are untouched, and an owner message still queued for a worker is gone from the queue, so no run receives it.
+
+**Deleting a thread (THR-DEL-01):** the `⋯` menu has `Delete thread`. It opens a confirmation (`Delete thread` in the danger style) that says the chat, its tasks and runs are removed for good; on success the open page goes to `/chat` and the lists drop the thread. The engine (`DELETE /api/threads/:id`, 204) refuses with 409 and a message while a task of the thread is not `Done`/`Failed`/`Cancelled` or a run of it is `running`; the dialog then stays open and shows that message. An unknown thread is 404. The delete removes, in one transaction, the thread's messages, tasks, sessions, runs, run events, permission requests, watches and journal rows, and the tasks' artifact folders. Git branches, worktrees and pull requests are not touched.
 
 **States:** empty thread list; thread loading; the dispatcher is "thinking" (an indicator under the last message);
 send failure (a message with `Retry`); thread without a task (a knowledge question, DSP-07); budget exhausted
@@ -307,6 +314,9 @@ A row per connection: name, status (`Connected`, `Not configured`, `Error`), det
 | The config is invalid | Config shows the error; Chat explains that tasks do not start | — |
 
 ## Visual language
+
+> Superseded by [`web-ui-graphite.md`](web-ui-graphite.md) (GR-15…23) on branch `feat/graphite-ui`; the text
+> below describes the T-3 look and stays only as history. Values live in `web/src/styles/tokens.css`.
 
 Decided in T-3 with the owner (2026-11-10, revised 2026-11-11 towards a calmer "liquid glass"
 interface); the design system was picked with the ui-ux-pro-max skill (dark mode, glassmorphism with

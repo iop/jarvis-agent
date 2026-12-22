@@ -60,6 +60,7 @@ export class StatusCard {
     const previous = existing === null ? null : (existing.body as StatusBody).steps;
     const body: StatusBody = {
       taskId: task.id,
+      kind: task.kind,
       stage: task.stage,
       workerSessionId: task.workerSessionId,
       startedAt: task.startedAt,

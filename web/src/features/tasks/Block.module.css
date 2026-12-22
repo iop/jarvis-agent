@@ -1,11 +1,11 @@
 .block {
-  padding: var(--space-5) var(--space-6);
-  background: var(--color-surface);
-  background-image: var(--glass-highlight);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
+  composes: section from '../../components/Page.module.css';
+  scroll-margin-top: var(--space-4);
+}
+
+.card {
+  composes: card from '../../components/Page.module.css';
+  padding: var(--space-5);
 }
 
 .heading {
@@ -14,11 +14,8 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-3);
-  margin-bottom: var(--space-3);
 }
 
 .title {
-  margin: 0;
-  font-size: var(--font-size-md);
-  font-weight: var(--font-weight-semibold);
+  composes: sectionTitle from '../../components/Page.module.css';
 }

@@ -177,6 +177,19 @@ function frozenCommands(journal: readonly TaskEvent[]): string[] | null {
   return at >= 0 && commands.length > 0 ? commands : null;
 }
 
+/**
+ * `checks_fixed` sources whose list the engine itself read from `AGENTS.md`: `agents_md`
+ * (submit-spec, worker passed none), `agents_md_fallback` (commandsFor below), `base_refresh` and
+ * `base_refresh_approved` (refreshed below, checks-refresh.ts). Any other source — `worker`,
+ * `worker_proposed`, or one added later and not listed here — stays as the owner approved it.
+ */
+const ENGINE_READ_SOURCES: ReadonlySet<string> = new Set([
+  'agents_md',
+  'agents_md_fallback',
+  'base_refresh',
+  'base_refresh_approved',
+]);
+
 function latestFixedSource(journal: readonly TaskEvent[]): unknown {
   return journal[lastIndexOfType(journal, 'checks_fixed')]?.data['source'];
 }
@@ -604,7 +617,12 @@ export class OpenPr {
     repo: RepoTarget,
   ): Promise<string[]> {
     const { deps } = this;
-    if (latestFixedSource(journal) === 'worker') return frozen;
+    // Only a list the engine read from AGENTS.md follows main; a list the worker chose (at the spec
+    // or later through propose_checks) and the owner approved stays as approved.
+    const source = latestFixedSource(journal);
+    if (source !== null && source !== undefined && !ENGINE_READ_SOURCES.has(String(source))) {
+      return frozen;
+    }
     const markdown = await deps.branchPublisher.baseFile({
       taskId: task.id,
       repo,

@@ -40,8 +40,9 @@ describe('ConfigPage', () => {
 
     expect(await screen.findByText(/17M \/ 20M tokens today/)).toBeInTheDocument();
     expect(screen.getByText(/Near limit \(85%\)/)).toBeInTheDocument();
-    expect(screen.getByText('worker: notional $15.00')).toBeInTheDocument();
-    expect(screen.getByText('T-1: notional $15.00')).toBeInTheDocument();
+    expect(screen.getAllByText('notional $15.00')).toHaveLength(2);
+    expect(screen.getByText('worker')).toBeInTheDocument();
+    expect(screen.getByText('T-1')).toBeInTheDocument();
 
     const limits = screen.getByRole('region', { name: 'Limits' });
     const row = within(limits).getByRole('row', { name: /maxConcurrentWorkers/ });

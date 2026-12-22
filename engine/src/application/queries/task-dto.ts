@@ -21,6 +21,7 @@ export function toTaskDto(
     id: task.id,
     threadId: task.threadId,
     title: task.title,
+    kind: task.kind,
     stage: task.stage,
     working: facts.working.has(task.id),
     held: task.held,

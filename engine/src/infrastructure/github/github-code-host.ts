@@ -18,6 +18,7 @@ import type {
   PullRequestReview,
   PullRequestSnapshot,
 } from '../../domain/index.js';
+import { latestByName } from '../../domain/index.js';
 import { createRedactor } from '../config/redact.js';
 import { CodeHostError } from './errors.js';
 
@@ -132,7 +133,9 @@ export class GitHubCodeHost implements CodeHost, ConnectionChecker {
         this.reviewsFor(where, prNumber),
         this.commentsFor(where, prNumber),
       ]);
-      return { headSha, checks, reviews, comments };
+      const state =
+        pr.data.merged_at !== null ? 'merged' : pr.data.state === 'closed' ? 'closed' : 'open';
+      return { state, headSha, checks, reviews, comments };
     });
   }
 
@@ -280,6 +283,23 @@ export class GitHubCodeHost implements CodeHost, ConnectionChecker {
   }
 
   /**
+   * The first request of a `git push`: GitHub refuses it when the token may not push. The API's
+   * `permissions.push` is the user's role, which a fine-grained token may not have.
+   */
+  async canPush(target?: RepoTarget): Promise<boolean> {
+    const { owner, repo } = this.where(target);
+    const credential = Buffer.from(`x-access-token:${this.token}`, 'utf8').toString('base64');
+    const response = await this.fetchImpl(
+      `https://github.com/${owner}/${repo}.git/info/refs?service=git-receive-pack`,
+      { headers: { authorization: `Basic ${credential}` }, signal: AbortSignal.timeout(10_000) },
+    );
+    await response.body?.cancel();
+    if (response.ok) return true;
+    if ([401, 403, 404].includes(response.status)) return false;
+    throw new CodeHostError(`GitHub answered HTTP ${response.status}`, response.status);
+  }
+
+  /**
    * ADR-0022. The failed checks of `headSha`, with the end of their logs when they are Actions
    * jobs (their check-run id is the job id). The text is whatever a test or a dependency printed,
    * so it is untrusted; the caller wraps it. A log that cannot be fetched is `null`, not an error.
@@ -297,7 +317,7 @@ export class GitHubCodeHost implements CodeHost, ConnectionChecker {
         ref: headSha,
         per_page: 100,
       });
-      const failed = runs.filter(
+      const failed = latestByName(runs).filter(
         (run) => run.conclusion !== null && FAILED_CONCLUSIONS.includes(run.conclusion),
       );
       let budget = LOG_TOTAL_BYTES;

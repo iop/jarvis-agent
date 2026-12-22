@@ -14,9 +14,15 @@ import {
 import { ShellCheckRunner } from './infrastructure/checks/shell-check-runner.js';
 import { GitBranchPublisher } from './infrastructure/git/git-branch-publisher.js';
 import { FileArtifactStore } from './infrastructure/artifacts/file-artifact-store.js';
-import { DockerDevServer } from './infrastructure/dev-server/docker-dev-server.js';
+import { FileAttachmentStore } from './infrastructure/attachments/file-attachment-store.js';
+import {
+  DockerDevServer,
+  uiBrowserMissing,
+} from './infrastructure/dev-server/docker-dev-server.js';
 import { HttpHeartbeat } from './infrastructure/heartbeat/http-heartbeat.js';
+import { NtfyNotifier } from './infrastructure/notifications/ntfy-notifier.js';
 import { buildChildEnv } from './infrastructure/claude/child-env.js';
+import { claudePlanSource } from './infrastructure/claude/claude-plan-source.js';
 import { ClaudeCliRunner } from './infrastructure/claude/index.js';
 import { listMcpServers } from './infrastructure/claude/mcp-listing.js';
 import { FileCapabilityCatalog } from './infrastructure/capabilities/file-capability-catalog.js';
@@ -30,6 +36,7 @@ import {
   jarvisHome,
   loadEnv,
   readEngineVersion,
+  vendorPluginDirs,
   StartupError,
   type EnvSource,
   type JarvisEnv,
@@ -149,6 +156,7 @@ const unconfiguredCodeHost: CodeHost = {
   editComment: () => Promise.resolve({ ok: false, reason: notConfigured().message }),
   createPullRequest: () => Promise.resolve({ ok: false, reason: notConfigured().message }),
   hasCiWorkflow: () => Promise.reject(notConfigured()),
+  canPush: () => Promise.reject(notConfigured()),
   failedCheckLogs: () => Promise.reject(notConfigured()),
 };
 
@@ -213,6 +221,7 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
     env.githubToken ?? '',
     env.notionToken ?? '',
     env.heartbeatUrl ?? '',
+    env.ntfyUrl ?? '',
   ]);
   const logger = new ConsoleLogger({ redact, level: env.logLevel });
   const pool = await connectDatabase(env.databaseUrl);
@@ -241,7 +250,7 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
     );
   }
   const allowedRepoResolver = new AllowedRepoResolver(
-    config.repos,
+    () => provider.current().repos,
     github ?? unconfiguredCodeHost,
     selfRepo,
   );
@@ -264,7 +273,10 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
       return {
         agentDir: AGENT_DIR,
         ownerPluginDir: home.ownerPluginDir,
+        attachmentsDir: home.attachmentsDir,
         ownerPluginPresent: existsSync(join(home.ownerPluginDir, '.claude-plugin', 'plugin.json')),
+        vendorPluginsDir: home.vendorPluginsDir,
+        vendorPluginDirs: vendorPluginDirs(home.vendorPluginsDir),
         runDir: home.runDir(spec.runId),
         config: {
           repo: current.repo,
@@ -307,6 +319,7 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
     ui: () => provider.current().ui,
     logger,
     env: options.env,
+    browserMissing: () => uiBrowserMissing(options.env),
   });
   await devServers.recover();
 
@@ -368,6 +381,7 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
           }),
     }),
     artifacts: new FileArtifactStore(join(home.root, 'tasks')),
+    attachments: new FileAttachmentStore(home.attachmentsDir),
     devServers,
     capabilities,
     ownerPlugin,
@@ -389,7 +403,9 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
     connections,
     database: new PgDatabasePing(pool),
     version: readEngineVersion(),
+    subscriptionPlan: claudePlanSource(options.env),
     owner: new WebOwnerChannel(hub),
+    ...(env.ntfyUrl === undefined ? {} : { notifier: new NtfyNotifier(env.ntfyUrl) }),
     events: hub,
   });
 

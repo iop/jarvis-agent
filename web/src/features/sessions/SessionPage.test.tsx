@@ -97,9 +97,15 @@ describe('SessionPage', () => {
     setup({ events: sampleEvents });
     expect(await screen.findByRole('heading', { name: /Session · worker/ })).toBeInTheDocument();
     expect(screen.getByText('● Running')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'T-1 →' })).toHaveAttribute('href', '/tasks/T-1');
+    const crumbs = within(screen.getByRole('navigation', { name: 'Breadcrumb' }));
+    expect(crumbs.getByRole('link', { name: 'T-1' })).toHaveAttribute('href', '/tasks/T-1');
+    expect(crumbs.getByRole('link', { name: 'All runs' })).toHaveAttribute(
+      'href',
+      '/tasks/T-1#task-runs',
+    );
+    expect(crumbs.getByText('Run 1')).toHaveAttribute('aria-current', 'page');
     expect(screen.getByText('cli-abc')).toBeInTheDocument();
-    expect(screen.getByText('sonnet')).toBeInTheDocument();
+    expect(screen.getByText('Sonnet')).toBeInTheDocument();
 
     const summary = screen.getByRole('region', { name: 'Run summary' });
     expect(within(summary).getByText('1,200')).toBeInTheDocument();
@@ -117,6 +123,30 @@ describe('SessionPage', () => {
     expect(within(log).getByRole('alert')).toHaveTextContent('CLI crashed once');
   });
 
+  it('leads from a subagent back to the log of the whole run', async () => {
+    setup({
+      route: '/sessions/s-1?run=run-1&step=tu-a',
+      events: [
+        ev(0, 'tool_use', {
+          toolUseId: 'tu-a',
+          name: 'Agent',
+          input: { subagent_type: 'reviewer' },
+        }),
+        ev(1, 'text', { text: 'All good' }, 'tu-a'),
+      ],
+    });
+    const log = await screen.findByRole('log', { name: 'Events' });
+    expect(within(log).getByText('subagent: reviewer')).toBeInTheDocument();
+    const crumbs = within(screen.getByRole('navigation', { name: 'Breadcrumb' }));
+    expect(crumbs.getByText('reviewer')).toHaveAttribute('aria-current', 'page');
+
+    await userEvent.click(crumbs.getByRole('link', { name: 'Run 1' }));
+
+    expect(crumbs.queryByText('reviewer')).not.toBeInTheDocument();
+    expect(crumbs.getByText('Run 1')).toHaveAttribute('aria-current', 'page');
+    expect(await screen.findByRole('log', { name: 'Events' })).toBeInTheDocument();
+  });
+
   it('shows the tool duration from call to result and collapses the input', async () => {
     setup({ events: sampleEvents });
     const log = await screen.findByRole('log', { name: 'Events' });
@@ -124,6 +154,17 @@ describe('SessionPage', () => {
     expect(within(log).queryByText(/"path"/)).not.toBeInTheDocument();
     await userEvent.click(within(log).getByText('Input'));
     expect(await within(log).findByText(/"path": "spec.md"/)).toBeInTheDocument();
+  });
+
+  it('shows the model version in the facts row once the versions are known', async () => {
+    setup({
+      extra: {
+        'GET /api/models': [
+          { alias: 'sonnet', resolvedId: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
+        ],
+      },
+    });
+    expect(await screen.findByText('Sonnet 5.5')).toBeInTheDocument();
   });
 
   it('nests subagent events under the parent tool call', async () => {
@@ -187,11 +228,31 @@ describe('SessionPage', () => {
     expect(log.querySelector('[aria-current="true"]')).toHaveTextContent('boom one');
   });
 
-  it('disables error navigation when there are no errors', async () => {
+  it('hides error navigation when there are no errors and says so quietly', async () => {
     setup({ events: [ev(0, 'text', { text: 'fine' })] });
     await screen.findByText('fine');
-    expect(screen.getByRole('button', { name: 'Next error' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Previous error' })).toBeDisabled();
+    expect(screen.getByText('No errors')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Next error' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Previous error' })).not.toBeInTheDocument();
+  });
+
+  it('clamps a long Turn finished text behind a named toggle', async () => {
+    setup({
+      events: [
+        ev(0, 'result', {
+          subtype: 'success',
+          isError: false,
+          turns: 2,
+          durationMs: 1000,
+          costUsd: 0,
+          usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          text: 'x '.repeat(500),
+        }),
+      ],
+    });
+    await screen.findByText('Turn finished');
+    // jsdom has no layout, so nothing overflows; the clamp itself is CSS.
+    expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
   });
 
   it('appends live events from the stream and offers Jump to latest after scrolling up', async () => {

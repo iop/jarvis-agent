@@ -8,6 +8,7 @@ import {
 } from '../common.js';
 import { RoleSchema, RunStatusSchema, StopReasonSchema, TaskStageSchema } from '../enums.js';
 import { RunEventSchema } from '../run-event.js';
+import { RunStepSchema } from '../run-step.js';
 
 export const SessionStatusSchema = z.enum([
   'running',
@@ -37,6 +38,8 @@ export const RunDtoSchema = z.object({
   modelUsage: ModelUsageSchema,
   exitCode: z.number().int().nullable(),
   error: z.string().nullable(),
+  /** The subagents and skills the run used. Only the task detail fills it. */
+  steps: z.array(RunStepSchema).optional(),
 });
 export type RunDto = z.infer<typeof RunDtoSchema>;
 

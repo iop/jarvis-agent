@@ -7,7 +7,7 @@ export function ResultCard({ message }: Pick<CardProps<'result'>, 'message'>) {
   const { taskId, summary, prUrl } = message.body;
   return (
     <article className={styles.card} aria-label={`Result of ${taskId}`}>
-      <h3 className={styles.heading}>Result · {taskId}</h3>
+      <h2 className={styles.heading}>Result · {taskId}</h2>
       <Markdown>{summary}</Markdown>
       <div className={styles.actions}>
         {prUrl ? (

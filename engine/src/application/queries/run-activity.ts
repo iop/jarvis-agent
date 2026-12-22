@@ -1,4 +1,4 @@
-import type { RunEvent } from '@jarvis/shared';
+import { deriveRunSteps, type RunEvent } from '@jarvis/shared';
 import type { RunRepository } from '../ports/run-repository.js';
 
 const ARGUMENT_KEYS = ['command', 'file_path', 'path', 'pattern', 'url', 'query', 'description'];
@@ -14,7 +14,12 @@ function argumentOf(
   for (const key of ARGUMENT_KEYS) {
     const value = input[key];
     if (typeof value === 'string' && value !== '') {
-      const line = value.split('\n')[0] ?? value;
+      const first = value.split('\n')[0] ?? value;
+      // An absolute path is the engine machine's: the chat gets the file and its folder, no more.
+      const isPath = (key === 'file_path' || key === 'path') && first.startsWith('/');
+      // A leading `cd <folder> &&` says where, not what, and would fill the short head of a command.
+      const shown = key === 'command' ? first.replace(/^cd\s+\S+\s*&&\s*/, '') : first;
+      const line = isPath ? first.split('/').slice(-2).join('/') : shown;
       const max = key === 'command' ? maxCommand : MAX_ARGUMENT;
       return line.length > max ? `${line.slice(0, max - 1)}…` : line;
     }
@@ -62,6 +67,19 @@ export async function latestProgress(runs: RunRepository, runId: string): Promis
   const [note] = await runs.lastEventsOfKinds(runId, ['text'], 1);
   const [tool] = await runs.lastEventsOfKinds(runId, ['tool_use'], 1);
   return { note: describeNote(note ?? null), tool: describeToolUse(tool ?? null) };
+}
+
+/** The top-level subagent a live run is waiting on now, if any (the newest one still running). */
+export async function runningSubagent(
+  runs: RunRepository,
+  runId: string,
+): Promise<{ name: string; startedAt: string } | null> {
+  const events = (await runs.stepEvents([runId])).get(runId) ?? [];
+  const running = deriveRunSteps(events, false).filter(
+    (step) => step.kind === 'subagent' && step.status === 'running',
+  );
+  const last = running.at(-1);
+  return last === undefined ? null : { name: last.name, startedAt: last.startedAt };
 }
 
 /** "Last note: … · Now: …", or null when the run has done neither yet. */

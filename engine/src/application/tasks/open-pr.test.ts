@@ -8,6 +8,7 @@ import { ForbiddenError } from '../errors.js';
 import { buildTestApp, type TestApp } from '../testing/build-test-app.js';
 import { createTaskInNewThread } from '../testing/create-task-flow.js';
 import { identityOfProcess } from '../testing/pr-open-flow.js';
+import { commandFolder } from './base-comparison.js';
 import type { OpenPrResult } from './open-pr.js';
 
 const TEXT = { title: 'Add /health', body: '## What\nA route.' };
@@ -857,6 +858,13 @@ describe('OpenPr — red on main too', () => {
     ).toContain('did not succeed on the merge base');
   });
 
+  it('installs on base in the folder a command runs in, never outside the checkout', () => {
+    expect(commandFolder('cd client && npm run lint')).toBe('client');
+    expect(commandFolder('pnpm test')).toBe('.');
+    expect(commandFolder('cd ../other && npm test')).toBe('.');
+    expect(commandFolder('cd /etc && ls')).toBe('.');
+  });
+
   it('a command that could not be started on base is green on base', async () => {
     const { app, task, worker } = await setup();
     app.checkRunner.script('pnpm test', { exitCode: 1 });
@@ -1172,6 +1180,17 @@ describe('OpenPr — refusals that need no gate', () => {
     });
   });
 
+  it('is not for a research task (RT-10)', async () => {
+    const app = buildTestApp();
+    const { task } = await app.seed.task({ stage: 'Context', kind: 'research' });
+
+    expect(await app.openPr.execute(app.identity.worker(task), TEXT)).toMatchObject({
+      ok: false,
+      reason: 'wrong_stage',
+    });
+    expectNothingPublished(app);
+  });
+
   it('needs both a title and a body for the first PR', async () => {
     const { app, worker } = await setup();
 
@@ -1329,8 +1348,8 @@ describe('OpenPr — one gate per task, and the gate stops with its run', () => 
   });
 });
 
-describe('no use case but OpenPr moves a task to PR Open (ADR-0022)', () => {
-  it('finds the move in open-pr.ts only', () => {
+describe('only OpenPr opens; the watcher may only put a task back (ADR-0022)', () => {
+  it('finds the move in open-pr.ts and in the return from a CI wait', () => {
     const root = fileURLToPath(new URL('..', import.meta.url));
     const found: string[] = [];
     const walk = (dir: string): void => {
@@ -1345,7 +1364,11 @@ describe('no use case but OpenPr moves a task to PR Open (ADR-0022)', () => {
       }
     };
     walk(root);
-    expect(found).toEqual([join('tasks', 'open-pr.ts')]);
+    expect(found.sort()).toEqual([
+      // Back to the PR it left, on the same commit (amendment 2026-12-22).
+      join('code-host', 'handle-code-host-change.ts'),
+      join('tasks', 'open-pr.ts'),
+    ]);
   });
 });
 

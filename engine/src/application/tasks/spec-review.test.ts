@@ -45,6 +45,39 @@ describe('SubmitSpec', () => {
     expect(app.owner.delivered.map((m) => m.id)).toContain(cardId);
   });
 
+  describe('the visual page (ADR-0033)', () => {
+    async function submitWith(explain: { html: string; updatedAt?: string } | null) {
+      const app = buildTestApp();
+      const { task } = await app.seed.task({ stage: 'Context' });
+      app.artifacts.write(task.id, 'spec.md', '# spec');
+      app.artifacts.write(task.id, 'plan.md', '# plan');
+      if (explain) app.artifacts.writeExplain(task.id, explain.html, explain.updatedAt);
+      const { cardId } = await app.submitSpec.execute(app.identity.worker(task), { summary: 's' });
+      return app.message(cardId);
+    }
+
+    it('marks the card when explain.html is not older than spec.md and plan.md', async () => {
+      const card = await submitWith({ html: '<html></html>' });
+
+      expect(card).toMatchObject({ body: { explain: true } });
+    });
+
+    it('leaves the card to the Markdown files when there is no page', async () => {
+      const card = await submitWith(null);
+
+      expect(card.kind === 'decision' && card.body.explain).toBeUndefined();
+    });
+
+    it('does not present an out-of-date page as the spec', async () => {
+      const card = await submitWith({
+        html: '<html></html>',
+        updatedAt: '2025-01-01T00:00:00.000Z',
+      });
+
+      expect(card.kind === 'decision' && card.body.explain).toBeUndefined();
+    });
+  });
+
   it('needs spec.md and plan.md to exist', async () => {
     const app = buildTestApp();
     const { task } = await app.seed.task({ stage: 'Context' });

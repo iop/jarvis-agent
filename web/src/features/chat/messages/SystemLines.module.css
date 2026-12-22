@@ -1,0 +1,125 @@
+/* GR-22: automatic lines are quiet: faint, small, no label, no rule. */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-faint);
+}
+
+.earlier {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-4);
+}
+
+.earlier[hidden] {
+  display: none;
+}
+
+.line {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  min-width: 0;
+}
+
+/* THR-DEL-02: shown with the time, on hover and focus; always faint on touch (the button's own rule). */
+.delete {
+  flex: none;
+  align-self: center;
+}
+
+.line:hover > .delete,
+.line:focus-within > .delete {
+  opacity: 1;
+}
+
+.text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* A failure: an icon and the danger colour on a soft tint. Calmer than a card that waits for the owner. */
+.error {
+  align-items: flex-start;
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-bad);
+  background: var(--tint-bad);
+  border-radius: var(--radius-control);
+}
+
+.errorIcon {
+  flex: none;
+  align-self: center;
+}
+
+.errorCount {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  margin-inline-start: var(--space-1);
+  color: var(--color-bad);
+}
+
+/* Shown on hover and keyboard focus; opacity keeps it readable by screen readers. */
+.count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+:global(main:focus-visible) .time,
+.line:hover .time,
+.line:focus-within .time,
+.group:focus-within .time {
+  opacity: 1;
+}
+
+.toggle {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  align-self: flex-start;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-control);
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.toggle:hover {
+  color: var(--color-text-1);
+}
+
+.toggle:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.toggle svg:last-child {
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.open {
+  transform: rotate(90deg);
+}
+
+@media (hover: none) {
+  .time {
+    opacity: 0.7;
+  }
+}

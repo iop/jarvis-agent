@@ -2,6 +2,7 @@ import { DomainError, type Message, type Task } from '../../domain/index.js';
 import { transact } from '../transaction.js';
 import type { Outbox } from '../transaction.js';
 import { NotFoundError } from '../errors.js';
+import { FILES_ONLY_ANSWER } from '../conversation/files-only.js';
 import type { Repositories } from '../ports/unit-of-work.js';
 import type { TaskDeps } from './deps.js';
 import { loadTask } from './guards.js';
@@ -37,7 +38,13 @@ export class AnswerQuestion {
     task: Task,
     input: Message,
   ): Promise<void> {
-    await this.deps.messages.answer(tx, outbox, card, { text: textOf(input) }, task);
+    await this.deps.messages.answer(
+      tx,
+      outbox,
+      card,
+      { text: textOf(input) || FILES_ONLY_ANSWER },
+      task,
+    );
     if (task.stage !== 'Blocked' || task.resumeStage === null) {
       throw new DomainError('illegal_transition', `Task ${task.id} is not waiting for an answer`);
     }

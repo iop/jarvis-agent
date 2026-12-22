@@ -116,3 +116,35 @@ export async function putVoid(path: string, body: unknown): Promise<void> {
 export async function del(path: string): Promise<void> {
   await send('DELETE', buildPath(path));
 }
+
+/**
+ * ADR-0032: upload one file as the raw body. The engine decides the type from the bytes and
+ * answers with the stored attachment; `name` is only the label shown in the chat.
+ */
+export async function upload<T>(file: File, schema: ZodType<T>): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(buildPath('/attachments', { name: file.name }), {
+      method: 'POST',
+      headers: { 'X-Jarvis-Owner': '1', 'Content-Type': file.type },
+      body: file,
+    });
+  } catch (cause) {
+    throw new NetworkError({ cause });
+  }
+  if (!res.ok) throw await toApiError(res);
+  return parseWith(res, schema);
+}
+
+/** The URL of a file the owner sent: only the thread that owns it can serve it. */
+export const attachmentUrl = (threadId: string, attachmentId: string): string =>
+  `${API_BASE}/threads/${encodeURIComponent(threadId)}/attachments/${encodeURIComponent(attachmentId)}`;
+
+/** Whether a stored file can still be read (it is removed after its task ends). */
+export async function attachmentExists(url: string): Promise<boolean> {
+  try {
+    return (await fetch(url, { method: 'HEAD' })).ok;
+  } catch {
+    return false;
+  }
+}

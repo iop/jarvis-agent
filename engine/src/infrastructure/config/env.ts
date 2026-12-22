@@ -16,6 +16,8 @@ export interface JarvisEnv {
   readonly logLevel: LogLevel;
   /** Healthchecks.io style ping URL; it carries a token, so it is a secret. Absent: no heartbeat (ADR-0016). */
   readonly heartbeatUrl?: string;
+  /** ntfy topic URL for pushes to the owner; whoever knows it can read them, so it is a secret (ADR-0035). */
+  readonly ntfyUrl?: string;
   /** Extra origins allowed to send mutating owner requests, from `JARVIS_ALLOWED_ORIGINS` (comma-separated; ADR-0028). */
   readonly allowedOrigins: readonly string[];
   readonly githubToken?: string;
@@ -92,6 +94,12 @@ export function loadEnv(source: EnvSource = process.env): JarvisEnv {
       'HEARTBEAT_URL is not a valid http(s) URL. Fix it in ~/.jarvis/.env, or unset it to run without a heartbeat.',
     );
   }
+  const ntfyUrl = nonEmpty(source['NTFY_URL']);
+  if (ntfyUrl !== undefined && (!isHttpUrl(ntfyUrl) || new URL(ntfyUrl).pathname === '/')) {
+    throw new StartupError(
+      'NTFY_URL is not an ntfy topic URL (https://ntfy.sh/<topic>). Fix it, or unset it to run without notifications.',
+    );
+  }
   return {
     jarvisHome: nonEmpty(source['JARVIS_HOME']) ?? join(homedir(), '.jarvis'),
     databaseUrl,
@@ -102,6 +110,7 @@ export function loadEnv(source: EnvSource = process.env): JarvisEnv {
       .map((origin) => origin.trim())
       .filter((origin) => origin !== ''),
     ...(heartbeatUrl !== undefined ? { heartbeatUrl } : {}),
+    ...(ntfyUrl !== undefined ? { ntfyUrl } : {}),
     ...(githubToken !== undefined ? { githubToken } : {}),
     ...(notionToken !== undefined ? { notionToken } : {}),
   };

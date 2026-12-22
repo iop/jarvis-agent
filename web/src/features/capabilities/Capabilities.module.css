@@ -1,24 +1,18 @@
 .page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  padding: var(--space-6) var(--page-pad) var(--space-7);
+  composes: page from '../../components/Page.module.css';
 }
 
 .title {
-  margin: 0;
-  font-size: var(--font-size-lg);
+  composes: title from '../../components/Page.module.css';
 }
 
 .intro {
-  margin: 0;
-  color: var(--color-text-muted);
+  composes: lede from '../../components/Page.module.css';
+  margin-top: calc(var(--space-4) * -1);
 }
 
 .section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  composes: section from '../../components/Page.module.css';
 }
 
 .sectionHead {
@@ -29,14 +23,13 @@
 }
 
 .sectionTitle {
-  margin: 0;
-  font-size: var(--font-size-md);
+  composes: sectionTitle from '../../components/Page.module.css';
 }
 
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -48,20 +41,15 @@
   gap: var(--space-3);
   align-items: flex-start;
   justify-content: space-between;
-  padding: var(--space-5);
-  background: var(--color-surface);
-  background-image: var(--glass-highlight);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--color-line);
 }
 
 .rowMain {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -71,12 +59,19 @@
 }
 
 .name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
   margin: 0;
   font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
 }
 
 .description {
   margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
 }
 
 .meta,
@@ -84,37 +79,46 @@
   margin: 0;
   overflow-wrap: anywhere;
   color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
 }
 
 .badge {
   display: inline-flex;
   padding: 0 var(--space-2);
-  border: 1px solid currentcolor;
   border-radius: var(--radius-pill);
-  font-size: var(--font-size-sm);
-  font-weight: 600;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.6;
 }
 
 .builtin {
-  color: var(--color-info);
+  color: var(--color-live);
+  background: var(--tint-live);
 }
 
 .owner {
-  color: var(--color-success);
+  color: var(--color-ok);
+  background: var(--tint-ok);
 }
 
 .repo {
-  color: var(--color-warning);
+  color: var(--color-wait);
+  background: var(--tint-wait);
 }
 
 .button {
   padding: var(--space-1) var(--space-3);
   color: var(--color-text);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  background: transparent;
+  border: 1px solid var(--color-line-3);
+  border-radius: var(--radius-control);
   cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.button:not(.primary):hover:not(:disabled) {
+  background: var(--surface-hover);
 }
 
 .button:disabled {
@@ -123,26 +127,23 @@
 }
 
 .primary {
-  color: var(--color-accent-contrast);
-  background: var(--color-accent);
-  border-color: var(--color-accent);
+  color: var(--color-on-primary);
+  background: var(--surface-primary);
+  border-color: transparent;
+  box-shadow: var(--shadow-button);
 }
 
 .danger {
-  color: var(--color-danger);
+  color: var(--color-bad);
 }
 
 .form {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-5) var(--space-6);
-  background: var(--color-surface);
-  background-image: var(--glass-highlight);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
+  padding: var(--space-5);
+  background: var(--surface-hover);
+  border-radius: var(--radius-card);
 }
 
 .formTitle {
@@ -162,9 +163,9 @@
   padding: var(--space-1) var(--space-2);
   color: var(--color-text);
   font: inherit;
-  background: var(--color-surface-muted);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+  border: 1px solid var(--color-line-2);
+  border-radius: var(--radius-control);
 }
 
 .field textarea {
@@ -172,12 +173,12 @@
 }
 
 .field [aria-invalid='true'] {
-  border-color: var(--color-danger);
+  border-color: var(--color-bad);
 }
 
 .fieldError {
   margin: 0;
-  color: var(--color-danger);
+  color: var(--color-bad);
 }
 
 .formActions {

@@ -48,6 +48,13 @@ export function agentRoutes(app: Application): FastifyPluginAsync {
       const identity = identityOf(app, request);
       requireTool(identity, 'approve');
       const input = parse(toolInputSchemas.approve, request.body);
+      // `jarvis:*` requests (the check-list card) are raised by engine code only, with inputs the
+      // engine builds; a model calling `approve` directly must not forge one.
+      if (input.tool_name.startsWith('jarvis:')) {
+        throw new ForbiddenError(
+          `"${input.tool_name}" is raised by the engine, not through approve.`,
+        );
+      }
       const permissionId = await app.requestPermission.execute(identity, input);
       return app.awaitPermission.execute(permissionId);
     });

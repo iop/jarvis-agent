@@ -28,6 +28,7 @@ export { Reply } from './conversation/reply.js';
 export { SendToTask } from './conversation/send-to-task.js';
 
 export { GetArtifact } from './queries/get-artifact.js';
+export { GetExplain } from './queries/get-explain.js';
 export { GetConfig } from './queries/get-config.js';
 export { GetConnections } from './queries/get-connections.js';
 export { GetOverview } from './queries/get-overview.js';
@@ -38,6 +39,9 @@ export { GetTasks } from './queries/get-tasks.js';
 export { GetThread } from './queries/get-thread.js';
 export { GetThreads } from './queries/get-threads.js';
 export { GetUsage } from './queries/get-usage.js';
+export { GetPeriodStats } from './queries/get-period-stats.js';
+export { GetTaskStats } from './queries/get-task-stats.js';
+export { GetModels } from './queries/get-models.js';
 
 export { AnswerPermission } from './permissions/answer-permission.js';
 export { AwaitPermission } from './permissions/await-permission.js';
@@ -72,6 +76,8 @@ export type { ReportStageInput } from './tasks/report-stage.js';
 export { RetryStage } from './tasks/retry-stage.js';
 export { SetTaskTargetRepo } from './tasks/set-task-target-repo.js';
 export { HoldTask, ResumeTask, SetTaskModel } from './tasks/hold-task.js';
+export { DeleteMessage } from './conversation/delete-message.js';
+export { DeleteThread } from './conversation/delete-thread.js';
 export { ArchiveThread } from './conversation/archive-thread.js';
 export { SendNow } from './conversation/send-now.js';
 export type { SetTaskTargetRepoInput } from './tasks/set-task-target-repo.js';

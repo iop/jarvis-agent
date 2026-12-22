@@ -1,13 +1,13 @@
 ---
 status: draft
 date: 2026-10-26
-owner: Ivan Lapa
+owner: owner
 plan: TBD — after UI design and engine spec
 ---
 
 # Abstract Project Spec — Jarvis: a personal agent from task to PR
 
-Oct 26, 2026 · @Ivan · Updated 2026-11-08: CON-03/04/10 and "Out of scope" aligned with the
+Oct 26, 2026 · the owner · Updated 2026-11-08: CON-03/04/10 and "Out of scope" aligned with the
 accepted ADR-0012/0013/0015/0016 (server, multiple repositories, learned facts, Infisical).
 
 ## Goal and boundaries
@@ -62,10 +62,12 @@ the architecture description is in `docs/architecture/README.md`, and the design
   `repos.allow` or the owner's own repositories (`repos.allowOwnerRepos`), cloned on demand
   (ADR-0012); a task may carry its own `targetRepo`. Jarvis's own repository is a target only
   with `repos.allowSelf`, and then only through a pull request the owner merges. An `AGENTS.md` with the check
-  commands (tests, lint, typecheck) and the dev-server command is the preferred contract. Without
-  it the worker finds the check commands in the repository itself (package scripts, CI workflows,
-  README), records them in `context.md` and shows them with the spec; it asks the owner only when
-  it finds none. CI on GitHub Actions is still required.
+  commands (tests, lint, typecheck) and the dev-server command is the preferred contract. The worker
+  works the check commands out from it and from the repository itself (package scripts, CI workflows,
+  README), writes each as it runs from the repository root, runs each once on the base branch, records
+  them in `context.md` with their source and base result and shows them with the spec; it asks the
+  owner only when it finds none (ADR-0022, amendment 2026-12-02). An edit of `repos.allow` applies
+  without restarting the engine. CI on GitHub Actions is still required.
 - **CON-05. Free Slack (iteration 2).** The Slack bot runs on the free plan via Socket Mode and
   occupies one app slot.
 - **CON-06. Max 5x plan.** We assume Claude Max at $100. The goal is to show that everything
@@ -253,11 +255,13 @@ scope is missing, the worker asks one specific question in the thread, and the t
 **WRK-06. Implementation.** The worker implements the tasks from `tasks.md` in the `Worktree`
 and updates their statuses.
 
-**WRK-07. Checks.** The check commands are fixed when the owner approves the spec: the ones in
-the repository's `AGENTS.md`, or, when it lists none, the ones the worker found and showed on the
-approval card (CON-04). When the worker asks for the PR, the engine itself runs them in the
-`Worktree` and refuses on red (ADR-0022). The worker then fixes and asks again, but no more than
-`limits.checkRetries` times.
+**WRK-07. Checks.** The check commands are fixed when the owner approves the spec: the list the
+worker chose and showed on the approval card, where a command the engine did not find in `AGENTS.md`
+is marked (CON-04); without a worker list, the ones in `AGENTS.md`. When the worker asks for the PR,
+the engine itself runs them in the `Worktree` and refuses on red (ADR-0022). The worker then fixes
+and asks again, but no more than `limits.checkRetries` times. A command that cannot run in the
+repository as written is corrected with `propose_checks`: the owner approves the new list on a
+permission card, and nothing new runs before that.
 
 **WRK-08. Review.** The `Reviewer` checks the diff for conformance to the spec, the acceptance
 criteria, and the repository rules. Blocking-level findings the worker fixes before opening the

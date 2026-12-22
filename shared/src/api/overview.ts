@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { IsoDateSchema, TaskIdSchema } from '../common.js';
-import { TaskStageSchema } from '../enums.js';
+import { TaskKindSchema, TaskStageSchema } from '../enums.js';
 import { CheckStatusSchema, ReviewStateSchema } from './tasks.js';
 
 export const UsageDtoSchema = z.object({
@@ -13,12 +13,34 @@ export const UsageDtoSchema = z.object({
 });
 export type UsageDto = z.infer<typeof UsageDtoSchema>;
 
+/** One window of the Claude subscription (the `claude` CLI's `rate_limit_event`). */
+export const SubscriptionWindowSchema = z.object({
+  /** 0..1 of the window's allowance used. */
+  utilization: z.number().min(0),
+  resetsAt: IsoDateSchema,
+  status: z.string(),
+});
+export type SubscriptionWindowDto = z.infer<typeof SubscriptionWindowSchema>;
+
+/** The latest limits the CLI reported for the owner's subscription. */
+export const SubscriptionDtoSchema = z.object({
+  fiveHour: SubscriptionWindowSchema.nullable(),
+  sevenDay: SubscriptionWindowSchema.nullable(),
+  observedAt: IsoDateSchema,
+});
+export type SubscriptionDto = z.infer<typeof SubscriptionDtoSchema>;
+
+/** The owner's Claude plan, as the CLI's account profile names it. */
+export const SubscriptionPlanSchema = z.enum(['pro', 'max', 'ultra']);
+export type SubscriptionPlan = z.infer<typeof SubscriptionPlanSchema>;
+
 const WorkerSlotSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('free') }),
   z.object({
     state: z.enum(['busy', 'stalled', 'waiting_for_permission', 'paused']),
     taskId: TaskIdSchema,
     title: z.string(),
+    kind: TaskKindSchema,
     stage: TaskStageSchema,
     action: z.string().nullable(),
     startedAt: IsoDateSchema,
@@ -30,6 +52,10 @@ const WorkerSlotSchema = z.discriminatedUnion('state', [
 /** `GET /api/overview` */
 export const OverviewDtoSchema = z.object({
   usage: UsageDtoSchema,
+  /** Null until a run has reported the subscription's limits. */
+  subscription: SubscriptionDtoSchema.nullable().optional(),
+  /** Null when the plan cannot be read; then the meter shows what the CLI reported. */
+  plan: SubscriptionPlanSchema.nullable().optional(),
   dispatcher: z.object({
     status: z.enum(['idle', 'running', 'waiting_for_permission', 'error']),
     action: z.string().nullable(),

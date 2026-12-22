@@ -1,5 +1,5 @@
-import type { Role, RunEvent, TaskKind } from '@jarvis/shared';
-import type { RunOutcome } from '../../domain/index.js';
+import type { Role, RunEvent, TaskKind, TokenUsage } from '@jarvis/shared';
+import type { RunOutcome, SubscriptionLimits } from '../../domain/index.js';
 
 /** A normalised stream-json line before the engine stamps it with `seq`, `runId` and `at`. */
 export type RunEventBody = RunEvent extends infer E
@@ -45,6 +45,10 @@ export interface RunListener {
   event(body: RunEventBody): Promise<void>;
   /** The CLI told us its session id (stored for `--resume`). */
   session(claudeSessionId: string): Promise<void>;
+  /** An assistant message's token usage; repeats of one `messageId` carry the same usage (last one wins). */
+  usage(messageId: string, usage: TokenUsage): Promise<void>;
+  /** The CLI reported the subscription's limits. */
+  subscriptionLimits(limits: SubscriptionLimits): Promise<void>;
   /** The process ended. Called exactly once, after the last event. */
   exit(outcome: RunOutcome): Promise<void>;
 }

@@ -7,7 +7,8 @@ const LABELS: Record<ConnectionStatus, { symbol: string; text: string }> = {
   offline: { symbol: '○', text: 'Offline' },
 };
 
-export function ConnectionIndicator() {
+/** The engine connection state: a symbol and a word. `compact` keeps the word for assistive tech only. */
+export function ConnectionIndicator({ compact = false }: { compact?: boolean }) {
   const { status } = useLiveStream();
   const { symbol, text } = LABELS[status];
   return (
@@ -15,11 +16,12 @@ export function ConnectionIndicator() {
       className={`${styles.indicator} ${styles[status]}`}
       role="status"
       aria-label="Engine connection"
+      title={`Engine: ${text}`}
     >
       <span aria-hidden="true" className={styles.dot}>
         {symbol}
-      </span>{' '}
-      {text}
+      </span>
+      <span className={compact ? 'visually-hidden' : undefined}>{text}</span>
     </span>
   );
 }

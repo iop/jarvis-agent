@@ -1,0 +1,2 @@
+0.15.0 (nicobailon/visual-explainer, plugin cache copy of 2026-12-06; MIT)
+local patch: kit/flow.mjs sizes <ve-flow> boxes and gaps to their text (keep it when updating)

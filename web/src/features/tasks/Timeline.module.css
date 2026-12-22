@@ -8,22 +8,34 @@
 }
 
 .span {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+}
+
+.span > :first-child {
+  justify-self: start;
+}
+
+.detail {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: var(--space-3);
+  min-width: 0;
 }
 
 .repeat,
 .times {
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .reason {
-  flex-basis: 100%;
+  grid-column: 2;
   padding-inline-start: var(--space-3);
-  border-inline-start: 3px solid var(--color-border);
+  border-inline-start: 3px solid var(--color-line);
 }
 
 .empty {

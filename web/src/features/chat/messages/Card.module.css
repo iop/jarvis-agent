@@ -1,34 +1,85 @@
+/* Cards in the thread (GR-27). Light by default: a soft tint, no border, no shadow. Only .waiting is loud. */
 .card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  max-width: 40rem;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: 100%;
   padding: var(--space-3) var(--space-4);
-  background: var(--color-surface-raised);
-  background-image: var(--glass-highlight);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-  animation: card-in var(--duration-base) var(--ease-out);
-}
-
-@keyframes card-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
+  background: var(--surface-hover);
+  border-radius: var(--radius-card);
 }
 
 /* The status card takes focus when the thread menu's Status is chosen. */
-.card:focus {
+.card:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
 .inactive {
-  background: var(--color-surface);
-  box-shadow: none;
+  background: none;
+  padding-inline: 0;
+}
+
+/*
+ * A card that waits for the owner (GR-27): the one loud element in the feed. A stronger wait tint over the
+ * card surface, a solid wait edge (thick on the start side), a soft wait glow and a label row with an icon.
+ * Its one filled action takes the wait colour. The tint and glow strengths are local; the light theme is softer.
+ */
+.waiting {
+  --wait-tint-top: color-mix(in srgb, var(--color-wait) 26%, transparent);
+  --wait-tint-bottom: color-mix(in srgb, var(--color-wait) 10%, transparent);
+  --wait-glow: 0 0 28px color-mix(in srgb, var(--color-wait) 30%, transparent);
+  --wait-glow-peak: 0 0 36px color-mix(in srgb, var(--color-wait) 55%, transparent);
+
+  background:
+    linear-gradient(180deg, var(--wait-tint-top), var(--wait-tint-bottom)), var(--surface-card);
+  border: 1px solid var(--color-wait);
+  border-inline-start-width: var(--space-1);
+  box-shadow: var(--wait-glow);
+  animation: arrive 1.2s var(--ease-out) 1;
+}
+
+:global([data-theme='light']) .waiting {
+  --wait-tint-top: color-mix(in srgb, var(--color-wait) 16%, transparent);
+  --wait-tint-bottom: color-mix(in srgb, var(--color-wait) 6%, transparent);
+  --wait-glow: 0 4px 24px color-mix(in srgb, var(--color-wait) 22%, transparent);
+  --wait-glow-peak: 0 4px 32px color-mix(in srgb, var(--color-wait) 45%, transparent);
+}
+
+/* One gentle pulse when the card first appears: shadow only. */
+@keyframes arrive {
+  35% {
+    box-shadow: var(--wait-glow-peak);
+  }
+
+  to {
+    box-shadow: var(--wait-glow);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waiting {
+    animation: none;
+  }
+}
+
+.stageLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.stageLine strong {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-wait);
 }
 
 .heading {
@@ -37,17 +88,40 @@
   gap: var(--space-2);
   align-items: center;
   margin: 0;
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--letter-spacing-caps);
-  text-transform: uppercase;
-  color: var(--color-text-muted);
+  color: var(--color-text-strong);
 }
 
 .text {
   margin: 0;
+  line-height: var(--line-height-body);
+  letter-spacing: var(--letter-spacing-body);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.lede {
+  margin: 0;
+  line-height: var(--line-height-body);
+  color: var(--color-text-strong);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+/* ADR-0033: the spec page, in a sandboxed frame. It brings its own background and type. */
+.explainFrame {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: min(78vh, 60rem);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-page);
 }
 
 .actions {
@@ -57,30 +131,142 @@
   align-items: center;
 }
 
+/* Question options: a vertical list of full-width, left-aligned rows. */
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.option {
+  width: 100%;
+  font-weight: var(--font-weight-medium);
+  text-align: start;
+}
+
+/* An answered question: what was chosen, highlighted with a check; the other options stay quiet. */
+.answered {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.answer {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-2) var(--space-3);
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--color-text-strong);
+  background: var(--tint-ok);
+  border-radius: var(--radius-control);
+}
+
+.answer svg {
+  flex: none;
+  margin-block-start: 0.15em;
+  color: var(--color-ok);
+}
+
+.otherOptions {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.otherOptions summary {
+  cursor: pointer;
+}
+
+.otherOptions summary:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.otherOptions ul {
+  padding: 0;
+  margin: var(--space-1) 0 0;
+  list-style: none;
+}
+
+/* The free-text answer and its button share one row and one height. */
+.answerRow {
+  display: flex;
+  gap: var(--space-2);
+  align-items: stretch;
+}
+
+.answerRow .field {
+  flex: 1 1 0;
+  min-height: 2rem;
+}
+
 .button {
+  box-sizing: border-box;
   min-height: 2rem;
   padding: var(--space-1) var(--space-3);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
   font: inherit;
   font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-1);
   text-decoration: none;
   cursor: pointer;
-  background: var(--color-surface-muted);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  background: none;
+  border: 1px solid var(--color-line-3);
+  border-radius: var(--radius-control);
 }
 
 .button:hover:not(:disabled) {
-  color: var(--color-text);
-  border-color: var(--color-border-strong);
+  background: var(--surface-hover);
 }
 
+/* The one filled action of a card: the theme inverted; on a waiting card it is filled with the wait colour. */
 .primary,
 .primary:hover:not(:disabled) {
-  color: var(--color-accent-contrast);
-  background: var(--color-accent);
-  border-color: var(--color-accent);
+  color: var(--color-on-primary);
+  background: var(--surface-primary);
+  border-color: transparent;
+  box-shadow: var(--shadow-button);
+}
+
+.waiting .primary,
+.waiting .primary:hover:not(:disabled) {
+  color: var(--color-on-primary);
+  background: var(--color-wait);
+  box-shadow: none;
+}
+
+.waiting .primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-wait) 85%, var(--color-text-strong));
+}
+
+/* Waiting for input: a wait-coloured outline at reduced strength, so it reads as intended, not dead. */
+.waiting .primary:disabled {
+  color: var(--color-wait);
+  background: transparent;
+  border: 1px solid var(--color-wait);
+  opacity: 0.6;
+}
+
+.waiting .button[data-variant='outline'] {
+  border-color: color-mix(in srgb, var(--color-wait) 45%, transparent);
+}
+
+.waiting .button[data-variant='outline']:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-wait) 16%, transparent);
+  border-color: var(--color-wait);
+}
+
+.button:focus-visible,
+.link:focus-visible,
+.linkButton:focus-visible,
+.field:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .button:disabled {
@@ -89,14 +275,19 @@
 }
 
 .link {
-  color: var(--color-accent);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-1);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 /* A disclosure that reads as a link: the artifact opens in place, it does not navigate. */
 .linkButton {
   padding: 0;
   font: inherit;
-  color: var(--color-accent);
+  color: var(--color-text-1);
+  text-decoration: underline;
+  text-underline-offset: 2px;
   cursor: pointer;
   background: none;
   border: 0;
@@ -106,33 +297,35 @@
   padding: var(--space-2);
   margin-top: var(--space-1);
   overflow-y: auto;
-  background: var(--color-surface-muted);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  background: var(--surface-hover);
+  border-radius: var(--radius-control);
   max-block-size: 24rem;
 }
 
 .outcome {
   margin: 0;
   font-size: var(--font-size-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   color: var(--color-text-muted);
 }
 
 .error {
   margin: 0;
   font-size: var(--font-size-sm);
-  color: var(--color-danger);
+  color: var(--color-bad);
 }
 
 .field {
-  width: 100%;
-  padding: var(--space-2) var(--space-3);
+  flex: 1 1 12rem;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-1) var(--space-3);
   font: inherit;
+  font-size: var(--font-size-sm);
   color: var(--color-text);
-  background: var(--color-surface-muted);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+  border: 1px solid var(--color-line-2);
+  border-radius: var(--radius-control);
 }
 
 .list {
@@ -144,14 +337,7 @@
   list-style: none;
 }
 
-.counters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-}
-
+/* Owner message (GR-9): a right-aligned bubble, at most 80% wide. */
 .bubbleRow {
   display: flex;
   justify-content: flex-end;
@@ -161,44 +347,90 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  max-width: 32rem;
-  padding: var(--space-2) var(--space-3);
-  color: var(--color-text);
-  background: var(--color-accent-subtle);
-  border: 1px solid var(--color-accent-subtle);
-  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-sm) var(--radius-lg);
+  max-width: 80%;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text-1);
+  background: var(--surface-hover);
+  border-radius: var(--radius-window);
 }
 
 .failed {
-  border-color: var(--color-danger);
+  outline: 1px solid var(--color-bad);
 }
 
-.mark {
-  font-size: var(--font-size-sm);
+/* The delivery state of an owner message: a quiet footer row, the state on the start, its action on the end. */
+.footer {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mark,
+.markDanger {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  font-size: var(--font-size-xs);
   color: var(--color-text-muted);
 }
 
 .markDanger {
-  font-size: var(--font-size-sm);
-  color: var(--color-danger);
+  color: var(--color-bad);
 }
 
+.footerAction {
+  padding: var(--space-1);
+  margin-inline-end: calc(var(--space-1) * -1);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-1);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-control);
+}
+
+.footerAction:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.footerAction:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.footerAction:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Jarvis text has no bubble (GR-9). */
 .jarvis {
-  max-width: 40rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--color-text-1);
 }
 
-/* A message and the time it was posted under it; the owner's own messages sit on the right. */
-.entry {
+/*
+ * A message and the time it was posted (GR-22). The time sits under the message, out of the flow, and
+ * shows on hover and focus. It stays in the accessible tree and in a tooltip.
+ */
+.entry,
+.entryOwn {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  align-items: flex-start;
+  min-width: 0;
+}
+
+.entry {
+  align-items: stretch;
 }
 
 .entryOwn {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
   align-items: flex-end;
 }
 
@@ -207,7 +439,64 @@
 }
 
 .time {
-  font-size: var(--font-size-sm);
+  position: absolute;
+  inset-block-start: 100%;
+  margin-block-start: 1px;
+  font-size: var(--font-size-xs);
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.entry > .time {
+  inset-inline-start: 0;
+}
+
+.entryOwn > .time {
+  inset-inline-end: 0;
+}
+
+/*
+ * Without a pointer: while the page's main region has keyboard focus every time shows, and on touch
+ * devices they always show, faintly.
+ */
+:global(main:focus-visible) .entry > .time,
+:global(main:focus-visible) .entryOwn > .time,
+.entry:hover > .time,
+.entry:focus-within > .time,
+.entryOwn:hover > .time,
+.entryOwn:focus-within > .time {
+  opacity: 1;
+}
+
+/* THR-DEL-02: the delete button sits at the opposite end of the line under the message. */
+.deleteOther,
+.deleteOwn {
+  position: absolute;
+  inset-block-start: 100%;
+}
+
+.deleteOther {
+  inset-inline-end: 0;
+}
+
+.deleteOwn {
+  inset-inline-start: 0;
+}
+
+.entry:hover > [data-delete-message],
+.entry:focus-within > [data-delete-message],
+.entryOwn:hover > [data-delete-message],
+.entryOwn:focus-within > [data-delete-message] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .time {
+    opacity: 0.7;
+  }
 }

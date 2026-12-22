@@ -5,6 +5,7 @@ import {
   CapabilitiesSchema,
   ConfigDtoSchema,
   ConnectionsDtoSchema,
+  ModelsDtoSchema,
   OverviewDtoSchema,
   OwnerCapabilityDocSchema,
   RunEventsDtoSchema,
@@ -16,10 +17,12 @@ import {
   ThreadDtoSchema,
   UsageDtoSchema,
   UsageReportSchema,
+  modelLabel,
   type AnswerMessageBody,
   type AnswerPermissionBody,
   type ArtifactName,
   type CapabilityKind,
+  type ModelsDto,
   type OwnerAgentInput,
   type OwnerSkillInput,
   type PostMessageBody,
@@ -28,7 +31,7 @@ import {
   type TaskModel,
   type UsageQuery,
 } from '@jarvis/shared';
-import { del, get, post, postVoid, put, putVoid } from './client';
+import { attachmentExists, del, get, post, postVoid, put, putVoid } from './client';
 import { keys } from './keys';
 
 /* Hooks are the only thing features import from `api/`. */
@@ -63,6 +66,9 @@ export const useTask = (id: string | undefined) =>
     queryKey: keys.tasks.detail(id ?? ''),
     queryFn: () => get(`/tasks/${encodeURIComponent(id ?? '')}`, TaskDetailDtoSchema),
     enabled: id !== undefined,
+    // A live run's steps come with the task, and run events do not invalidate it: poll while one runs.
+    refetchInterval: (query) =>
+      query.state.data?.runs.some((run) => run.status === 'running') ? ACTIVE_RUN_POLL_MS : false,
   });
 
 export const useArtifact = (taskId: string, name: ArtifactName) =>
@@ -97,6 +103,22 @@ export const useOverview = () =>
 export const useConfig = () =>
   useQuery({ queryKey: keys.config, queryFn: () => get('/config', ConfigDtoSchema) });
 
+const MODELS_STALE_MS = 60_000;
+
+/** `GET /api/models`: each alias with the model version runs last resolved it to. */
+export const useModels = () =>
+  useQuery({
+    queryKey: keys.models,
+    queryFn: () => get('/models', ModelsDtoSchema),
+    staleTime: MODELS_STALE_MS,
+  });
+
+/** The label of a model alias, e.g. `Opus 5.5`; the capitalised alias until the versions are known. */
+export function useModelLabel(): (alias: string) => string {
+  const models: ModelsDto = useModels().data ?? [];
+  return (alias) => models.find((model) => model.alias === alias)?.label ?? modelLabel(alias, null);
+}
+
 /** `GET /api/usage`: cost over a window. Omitted `from`/`to` mean the engine's default (last 7 days). */
 export const useUsageReport = (query: UsageQuery) =>
   useQuery({
@@ -108,6 +130,17 @@ export const useConnections = () =>
   useQuery({
     queryKey: keys.connections,
     queryFn: () => get('/connections', ConnectionsDtoSchema),
+  });
+
+/**
+ * Whether a file the owner sent can still be read. It is removed when its task ends, so a PDF
+ * (which cannot report a load error the way an image does) is asked with a HEAD request.
+ */
+export const useAttachmentAvailable = (url: string) =>
+  useQuery({
+    queryKey: ['attachment-available', url],
+    queryFn: () => attachmentExists(url),
+    staleTime: 60_000,
   });
 
 /* ---- mutations ---- */
@@ -192,6 +225,33 @@ export function useArchiveThread() {
     mutationFn: ({ threadId, archived }: { threadId: string; archived: boolean }) =>
       postVoid(`/threads/${encodeURIComponent(threadId)}/${archived ? 'archive' : 'unarchive'}`),
     onSettled: () => queryClient.invalidateQueries({ queryKey: keys.threads.all }),
+  });
+}
+
+/** Permanently deletes a thread with its tasks and runs; the engine refuses (409) while any is going. */
+export function useDeleteThread() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (threadId: string) => del(`/threads/${encodeURIComponent(threadId)}`),
+    onSuccess: (_, threadId) => {
+      // The open page still observes the detail; drop it instead of refetching a 404.
+      queryClient.removeQueries({ queryKey: keys.threads.detail(threadId) });
+      // Not awaited: the caller navigates away as soon as the delete is acknowledged.
+      void queryClient.invalidateQueries({ queryKey: keys.threads.list() });
+      void queryClient.invalidateQueries({ queryKey: keys.tasks.all });
+      void queryClient.invalidateQueries({ queryKey: keys.overview });
+    },
+  });
+}
+
+/** Permanently deletes one message of a thread; the engine refuses (409) a card still waiting for an answer. */
+export function useDeleteMessage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ threadId, messageId }: { threadId: string; messageId: string }) =>
+      del(`/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(messageId)}`),
+    onSuccess: (_, { threadId }) =>
+      queryClient.invalidateQueries({ queryKey: keys.threads.detail(threadId) }),
   });
 }
 

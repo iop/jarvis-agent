@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { TaskIdSchema } from './common.js';
 import { EnvironmentPlanSchema } from './environment-plan.js';
 import { TaskKindSchema, TaskModelSchema, type Role } from './enums.js';
+import { RunStatsSectionSchema } from './run-stats.js';
 
 /**
  * Tool inputs (ADR-0004). The caller's identity (run, role, task, thread) comes from the
@@ -53,7 +54,8 @@ export const toolInputSchemas = {
       .optional(),
     /**
      * ADR-0018: `ui_check` only looks at a pull request that already exists — it writes no code and
-     * opens no PR. It requires `pr`; `build` (the default) forbids it.
+     * opens no PR. It requires `pr`; `build` (the default) forbids it. `research` investigates
+     * read-only and reports; its `repo` is optional and it takes no `pr`.
      */
     kind: TaskKindSchema.optional(),
     /** The model the task's worker runs on, when the owner names one; else `models.worker`. */
@@ -66,7 +68,12 @@ export const toolInputSchemas = {
   }),
   list_tasks: z.strictObject({}),
   cancel_task: z.strictObject({ task: TaskIdSchema, reason: z.string().min(1).optional() }),
-  send_to_task: z.strictObject({ task: TaskIdSchema, message: z.string().min(1) }),
+  /** `attachments` names files of the same thread (ADR-0032); the engine refuses any other id. */
+  send_to_task: z.strictObject({
+    task: TaskIdSchema,
+    message: z.string().min(1),
+    attachments: z.array(z.string()).max(20).optional(),
+  }),
   /** ADR-0012: names the repo (besides the configured default) a task's worktree is created in. */
   set_task_target_repo: z.strictObject({
     task: TaskIdSchema,
@@ -101,7 +108,8 @@ export const toolInputSchemas = {
 
   /**
    * The stage the worker is entering. `Done` is only reachable where the task kind's transition
-   * table allows it — a `ui_check` task closes itself from `Reviewing` (ADR-0018), while a `build`
+   * table allows it — a `ui_check` task closes itself from `Reviewing` (ADR-0018), a `research`
+   * task from `Context` (docs/specs/research-tasks.md), while a `build`
    * task reaches `Done` through the PR watcher and is refused here.
    */
   report_stage: z.strictObject({
@@ -113,12 +121,20 @@ export const toolInputSchemas = {
     options: z.array(z.string().min(1)).min(1).optional(),
   }),
   /**
-   * ADR-0022: `checkCommands` is the list the engine will run before it opens the PR. When
-   * `AGENTS.md` names commands it may only narrow them; otherwise it is the list.
+   * ADR-0022 (amendment 2026-12-02): `checkCommands` is the list the engine will run before it
+   * opens the PR, chosen by the worker; without it the engine falls back to `AGENTS.md`'s.
    */
   submit_spec_for_approval: z.strictObject({
     summary: z.string().min(1),
     checkCommands: z.array(CheckCommandSchema).max(8).optional(),
+  }),
+  /**
+   * ADR-0022, amendment 2026-12-02: a corrected check list for the owner to approve after the spec,
+   * when an approved command cannot run as written. Waits for the owner's answer.
+   */
+  propose_checks: z.strictObject({
+    commands: z.array(CheckCommandSchema).min(1).max(8),
+    reason: z.string().min(10).max(1000),
   }),
   /**
    * ADR-0022: the engine runs the approved checks in the worktree, pushes `jarvis/<task-id>` and
@@ -147,6 +163,8 @@ export const toolInputSchemas = {
       .max(20)
       .optional(),
   }),
+  /** Read-only: the task's own pull request on GitHub right now (head, state, latest checks). */
+  pr_status: z.strictObject({}),
   /**
    * Retired by ADR-0022 and no longer offered to any role. The schemas stay for one release so the
    * HTTP route can answer an old session with a redirect to `open_pr`.
@@ -207,6 +225,22 @@ export const toolInputSchemas = {
     commentId: z.number().int().positive().optional(),
   }),
 
+  /**
+   * ADR-0034: statistics of one task's runs, for a research worker. Without `section` a fixed-size
+   * summary; a section lists details. `task` names the task asked about, not the caller.
+   */
+  task_stats: z.strictObject({ task: TaskIdSchema, section: RunStatsSectionSchema.optional() }),
+  /**
+   * ADR-0034: a summary over the tasks started in `[from, to)` (default the last 30 days, at most
+   * 366). `top` is the length of each top list.
+   */
+  period_stats: z.strictObject({
+    from: z.iso.datetime({ offset: true }).or(z.iso.date()).optional(),
+    to: z.iso.datetime({ offset: true }).or(z.iso.date()).optional(),
+    kind: TaskKindSchema.optional(),
+    top: z.number().int().min(1).max(10).optional(),
+  }),
+
   approve: z.object({
     tool_name: z.string().min(1),
     input: z.record(z.string(), z.unknown()),
@@ -239,7 +273,9 @@ export const toolsByRole = {
     'report_stage',
     'ask_owner',
     'submit_spec_for_approval',
+    'propose_checks',
     'open_pr',
+    'pr_status',
     'log_note',
     'post_update',
     'start_dev_server',
@@ -250,6 +286,8 @@ export const toolsByRole = {
     'confirm_insight',
     'contradict_insight',
     'remember_owner',
+    'task_stats',
+    'period_stats',
     'approve',
   ],
 } as const satisfies Record<Role, readonly ToolName[]>;

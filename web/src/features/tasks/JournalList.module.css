@@ -25,8 +25,8 @@
 
 .owner {
   padding: 0 var(--space-2);
-  color: var(--color-info);
-  background: var(--color-info-bg);
+  color: var(--color-live);
+  background: var(--tint-live);
   border-radius: var(--radius-pill);
   font-weight: 600;
 }

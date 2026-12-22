@@ -17,17 +17,17 @@ export function threadRoutes(app: Application): FastifyPluginAsync {
     );
 
     http.post('/threads', async (request, reply) => {
-      const { text } = parse(PostMessageBodySchema, request.body);
-      const posted = await app.postOwnerMessage.execute({ text });
+      const { text, attachmentIds } = parse(PostMessageBodySchema, request.body);
+      const posted = await app.postOwnerMessage.execute({ text, attachmentIds });
       const thread = await app.getThread.execute(posted.threadId);
       return reply.code(201).send(thread);
     });
 
     http.post<{ Params: IdParams }>('/threads/:id/messages', async (request, reply) => {
-      const { text } = parse(PostMessageBodySchema, request.body);
+      const { text, attachmentIds } = parse(PostMessageBodySchema, request.body);
       // A message for an unknown thread is a 404, not a foreign-key failure.
       await app.getThread.execute(request.params.id);
-      await app.postOwnerMessage.execute({ threadId: request.params.id, text });
+      await app.postOwnerMessage.execute({ threadId: request.params.id, text, attachmentIds });
       return reply.code(204).send();
     });
 
@@ -39,6 +39,24 @@ export function threadRoutes(app: Application): FastifyPluginAsync {
 
     http.post<{ Params: IdParams }>('/threads/:id/unarchive', async (request, reply) => {
       await app.archiveThread.execute({ threadId: request.params.id, archived: false });
+      return reply.code(204).send();
+    });
+
+    // One message of a thread, for good; 409 while it is a card the owner has not answered.
+    http.delete<{ Params: IdParams & { messageId: string } }>(
+      '/threads/:id/messages/:messageId',
+      async (request, reply) => {
+        await app.deleteMessage.execute({
+          threadId: request.params.id,
+          messageId: request.params.messageId,
+        });
+        return reply.code(204).send();
+      },
+    );
+
+    // Permanent: the thread, its tasks, runs and messages. 409 while a task or run is still going.
+    http.delete<{ Params: IdParams }>('/threads/:id', async (request, reply) => {
+      await app.deleteThread.execute(request.params.id);
       return reply.code(204).send();
     });
 

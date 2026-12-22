@@ -111,6 +111,40 @@ describe('ReportStage', () => {
   });
 });
 
+describe('ReportStage: research tasks (docs/specs/research-tasks.md)', () => {
+  it('lets a research task close itself with Done from Context (RT-3, RT-11)', async () => {
+    const app = buildTestApp();
+    const { task } = await app.seed.task({ stage: 'Context', kind: 'research' });
+
+    await app.reportStage.execute(app.identity.worker(task), { stage: 'Done' });
+
+    expect(app.task(task.id).stage).toBe('Done');
+  });
+
+  it('refuses Done from Context for a build task (RT-4)', async () => {
+    const app = buildTestApp();
+    const { task } = await app.seed.task({ stage: 'Context' });
+
+    await expect(
+      app.reportStage.execute(app.identity.worker(task), { stage: 'Done' }),
+    ).rejects.toMatchObject({ code: 'illegal_transition' });
+    expect(app.task(task.id).stage).toBe('Context');
+  });
+
+  it.each(['Implementing', 'Reviewing'] as const)(
+    'refuses %s for a research task and changes nothing (RT-3)',
+    async (stage) => {
+      const app = buildTestApp();
+      const { task } = await app.seed.task({ stage: 'Context', kind: 'research' });
+
+      await expect(
+        app.reportStage.execute(app.identity.worker(task), { stage }),
+      ).rejects.toMatchObject({ code: 'illegal_transition' });
+      expect(app.task(task.id).stage).toBe('Context');
+    },
+  );
+});
+
 describe('worker tools after the task ended', () => {
   it('are all refused once the task is cancelled', async () => {
     const app = buildTestApp();

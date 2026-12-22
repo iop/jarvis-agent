@@ -3,6 +3,7 @@ import type {
   Message,
   PermissionRequest,
   Run,
+  SubscriptionLimits,
   Task,
   TaskEvent,
   Thread,
@@ -24,6 +25,7 @@ export interface Tables {
   watches: Map<string, Watch>;
   /** Reset moments, oldest first. */
   budgetResets: string[];
+  subscriptionLimits: SubscriptionLimits | null;
 }
 
 function emptyTables(): Tables {
@@ -38,6 +40,7 @@ function emptyTables(): Tables {
     permissions: new Map(),
     watches: new Map(),
     budgetResets: [],
+    subscriptionLimits: null,
   };
 }
 

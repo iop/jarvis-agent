@@ -1,0 +1,82 @@
+.menuWrap {
+  position: relative;
+}
+
+.menuButton {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  font: inherit;
+  font-size: var(--font-size-md);
+  line-height: 1;
+  color: var(--color-text-2);
+  cursor: pointer;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+}
+
+.menuButton:hover,
+.menuButton[aria-expanded='true'] {
+  background: var(--surface-hover);
+  border-color: var(--color-line-2);
+}
+
+.menuButton:focus-visible,
+.menu > *:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.menu {
+  position: absolute;
+  inset-inline-end: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 12rem;
+  padding: var(--space-1);
+  background: var(--color-window);
+  border: 1px solid var(--color-line-2);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-dialog);
+}
+
+.menu > * {
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-1);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-control);
+}
+
+.menu > *:hover {
+  background: var(--surface-hover);
+}
+
+.menu > :disabled,
+.menu > [aria-disabled='true'] {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* MB-11: a 44 px target on a phone. */
+@media (max-width: 719px) {
+  .menuButton {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .menu > * {
+    min-height: 2.75rem;
+    display: flex;
+    align-items: center;
+  }
+}

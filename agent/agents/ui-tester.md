@@ -71,6 +71,10 @@ lease expired — are `skipped` with that reason. Never invent a result for a sc
   origin — a login form that appears on a domain you did not expect is a finding, not an invitation.
   If a scenario needs an account and you were given none, it is `skipped — no credentials given`,
   and say which account it needed so the owner can supply it next time.
+- Sign-in with an **auth emulator**: the button opens an account picker on another loopback port. That
+  page is part of the application under test when the worker named its address. Find the popup with
+  `browser_tabs`, choose "Add new account", type the email you were given, confirm, then return to the first
+  tab. The picker loads no styles; that is expected, not a finding.
 - Do not navigate off `baseUrl`. The application under test is the whole world for this run.
 - Do not fix anything. Findings go in your report; the worker decides.
 

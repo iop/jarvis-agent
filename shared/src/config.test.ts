@@ -18,6 +18,13 @@ describe('jarvis.config.example.json', () => {
 const minimal = { repo: { path: '/work/repo' } };
 
 describe('JarvisConfigSchema', () => {
+  it('defaults the attachment limits (ATT-03)', () => {
+    expect(JarvisConfigSchema.parse(minimal).attachments).toEqual({
+      maxFileMb: 10,
+      maxPerMessage: 5,
+    });
+  });
+
   it('fills defaults for a minimal config', () => {
     const config = JarvisConfigSchema.parse(minimal);
     expect(config.repo).toEqual({ path: '/work/repo', remote: 'origin', baseBranch: 'main' });
@@ -27,7 +34,8 @@ describe('JarvisConfigSchema', () => {
       checkTimeoutMinutes: 15,
       ciFixRounds: 2,
       reviewRounds: 3,
-      taskTimeoutMinutes: 60,
+      taskTimeoutMinutes: 90,
+      autoContinueRuns: 5,
       maxTurnsPerRun: 60,
       maxBudgetUsdPerRun: 3,
       dailyBudgetTokens: 50_000_000,
@@ -140,7 +148,7 @@ describe('JarvisConfigSchema', () => {
     const config = JarvisConfigSchema.parse(minimal);
     expect(config.ui.enabled).toBe(true);
     expect(config.ui.defaultImage).toBe('node:22-bookworm');
-    expect(config.ui.maxStartAttempts).toBe(3);
+    expect(config.ui.maxStartAttempts).toBe(5);
     expect(config.ui.leaseMinutes).toBe(15);
     expect(config.ui.maxScenarios).toBe(8);
     expect(config.ui.attachToPr).toBe(true);

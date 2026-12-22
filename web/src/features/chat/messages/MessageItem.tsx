@@ -1,45 +1,102 @@
-import type { MessageDto } from '@jarvis/shared';
+import type { ActiveRunDto, MessageDto, TaskStage } from '@jarvis/shared';
 import { useCanMutate, useSendNow } from '../../../api/queries';
+import { Icon } from '../../../components/Icon';
 import { Markdown } from '../../../components/Markdown';
 import styles from './Card.module.css';
+import { DeleteMessageButton } from './DeleteMessageButton';
 import { DecisionCard } from './DecisionCard';
 import { PermissionCard } from './PermissionCard';
 import { QuestionCard } from './QuestionCard';
 import { ResultCard } from './ResultCard';
+import { MessageAttachments } from './MessageAttachments';
 import { StatusCard } from './StatusCard';
 import type { MessageOf } from './types';
 import { formatMessageTime } from './messageTime';
+import { isSystemLine } from './groupSystem';
+import { SystemLine } from './SystemLines';
 
 interface MessageItemProps {
   message: MessageDto;
   cancelled: boolean;
-  onRetry: (text: string) => void;
+  onRetry: (text: string, attachmentIds?: string[]) => void;
+  /** The thread task's stage, for the line above a card that waits for the owner. */
+  stage?: TaskStage | null;
+  /** The run working in the thread, for the status block's running command and Stop. */
+  activeRun?: ActiveRunDto | null;
+}
+
+/**
+ * The worker got the message but is waiting on a subagent that started before it arrived: the CLI
+ * reads it only when that subagent returns. Returns the subagent's name, or null.
+ */
+export function unreadBehind(
+  message: MessageOf<'owner'>,
+  activeRun: ActiveRunDto | null | undefined,
+): string | null {
+  const subagent = activeRun?.subagent;
+  if (message.body.delivery !== 'delivered' || subagent == null) return null;
+  if (activeRun?.role !== 'worker' || message.taskId === null || message.taskId !== activeRun.taskId) {
+    return null;
+  }
+  return message.createdAt >= subagent.startedAt ? subagent.name : null;
 }
 
 export function OwnerBubble({
   message,
   onRetry,
+  activeRun,
 }: {
   message: MessageOf<'owner'>;
-  onRetry: (text: string) => void;
+  onRetry: (text: string, attachmentIds?: string[]) => void;
+  activeRun?: ActiveRunDto | null;
 }) {
-  const { text, delivery } = message.body;
+  const { text, delivery, attachments } = message.body;
+  const behind = unreadBehind(message, activeRun);
   return (
     <div className={styles.bubbleRow}>
       <div className={`${styles.bubble} ${delivery === 'failed' ? styles.failed : ''}`}>
-        <p className={styles.text}>{text}</p>
-        {delivery === 'delivered' ? null : (
-          <span className={delivery === 'failed' ? styles.markDanger : styles.mark}>
-            {delivery === 'failed' ? 'failed to send' : 'queued'}
-          </span>
-        )}
+        {text === '' ? null : <p className={styles.text}>{text}</p>}
+        <MessageAttachments
+          threadId={message.threadId}
+          attachments={attachments}
+          sent={delivery !== 'failed'}
+        />
         {delivery === 'failed' ? (
-          <button type="button" className={styles.button} onClick={() => onRetry(text)}>
-            Retry
-          </button>
+          <div className={styles.footer}>
+            <span className={styles.markDanger}>
+              <Icon name="error" size="sm" />
+              failed to send
+            </span>
+            <button
+              type="button"
+              className={styles.footerAction}
+              onClick={() =>
+                onRetry(
+                  text,
+                  attachments.map((file) => file.id),
+                )
+              }
+            >
+              Retry
+            </button>
+          </div>
         ) : null}
-        {delivery === 'queued' && message.taskId !== null ? (
-          <SendNowButton messageId={message.id} />
+        {behind !== null ? (
+          <div className={styles.footer}>
+            <span className={styles.mark} title="The worker reads it when its current subagent returns">
+              <Icon name="clock" size="sm" />
+              Delivered, not yet read: the worker reads it after {behind} finishes
+            </span>
+          </div>
+        ) : null}
+        {delivery === 'queued' ? (
+          <div className={styles.footer}>
+            <span className={styles.mark}>
+              <Icon name="clock" size="sm" />
+              Queued
+            </span>
+            {message.taskId !== null ? <SendNowButton messageId={message.id} /> : null}
+          </div>
         ) : null}
       </div>
     </div>
@@ -56,7 +113,7 @@ function SendNowButton({ messageId }: { messageId: string }) {
   return (
     <button
       type="button"
-      className={styles.button}
+      className={styles.footerAction}
       title="The task's worker is not running. Hand this message to the dispatcher, which answers now."
       disabled={!canMutate || sendNow.isPending}
       onClick={() => sendNow.mutate(messageId)}
@@ -66,21 +123,13 @@ function SendNowButton({ messageId }: { messageId: string }) {
   );
 }
 
-/** Plain text only: owner-typed and automatic text never goes through HTML (SEC-03). */
-export function SystemCard({ text }: { text: string }) {
-  return (
-    <article className={`${styles.card} ${styles.inactive}`} aria-label="System">
-      <h3 className={styles.heading}>system</h3>
-      <p className={styles.text}>{text}</p>
-    </article>
-  );
-}
-
-const SOURCE_LABEL = { ci: 'CI', review: 'Review' } as const;
-
-/** Every message carries the time it was posted: the owner must see when things happened. */
+/**
+ * Every message carries the time it was posted (GR-22): quiet, shown on hover and focus, always in
+ * the accessible tree and in a tooltip.
+ */
 export function MessageItem(props: MessageItemProps) {
   const { message } = props;
+  if (isSystemLine(message)) return <SystemLine message={message} />;
   const own = message.kind === 'owner' && message.body.source === 'owner';
   const time = formatMessageTime(message.createdAt);
   return (
@@ -89,36 +138,35 @@ export function MessageItem(props: MessageItemProps) {
       <time className={styles.time} dateTime={message.createdAt} title={time.full}>
         {time.short}
       </time>
+      <DeleteMessageButton
+        message={message}
+        className={own ? styles.deleteOwn : styles.deleteOther}
+      />
     </div>
   );
 }
 
-function MessageBody({ message, cancelled, onRetry }: MessageItemProps) {
+function MessageBody({ message, cancelled, onRetry, stage, activeRun }: MessageItemProps) {
   switch (message.kind) {
-    case 'owner': {
-      const source = message.body.source;
-      if (source !== 'owner') {
-        return <SystemCard text={`${SOURCE_LABEL[source]}: ${message.body.text}`} />;
-      }
-      return <OwnerBubble message={message} onRetry={onRetry} />;
-    }
+    case 'owner':
+      return <OwnerBubble message={message} onRetry={onRetry} activeRun={activeRun} />;
     case 'jarvis':
       return (
-        <div className={`${styles.card} ${styles.jarvis}`} aria-label="Jarvis">
+        <div className={styles.jarvis} role="group" aria-label="Jarvis">
           <Markdown>{message.body.text}</Markdown>
         </div>
       );
     case 'status':
-      return <StatusCard message={message} />;
+      return <StatusCard message={message} activeRun={activeRun} />;
     case 'decision':
-      return <DecisionCard message={message} cancelled={cancelled} />;
+      return <DecisionCard message={message} cancelled={cancelled} stage={stage} />;
     case 'question':
-      return <QuestionCard message={message} cancelled={cancelled} />;
+      return <QuestionCard message={message} cancelled={cancelled} stage={stage} />;
     case 'permission':
-      return <PermissionCard message={message} cancelled={cancelled} />;
+      return <PermissionCard message={message} cancelled={cancelled} stage={stage} />;
     case 'result':
       return <ResultCard message={message} />;
     case 'system':
-      return <SystemCard text={message.body.text} />;
+      return null;
   }
 }

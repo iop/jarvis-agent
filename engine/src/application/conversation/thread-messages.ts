@@ -54,10 +54,13 @@ export class ThreadMessages {
       text: string;
       /** Automatic worker input from the PR watcher is not the owner's words. */
       source?: BodyOf<'owner'>['source'];
+      /** Files already claimed for this thread (ADR-0032). */
+      attachments?: BodyOf<'owner'>['attachments'];
     },
   ): Promise<Message> {
     const body: BodyOf<'owner'> = {
       text: input.text,
+      attachments: input.attachments ?? [],
       delivery: 'queued',
       source: input.source ?? 'owner',
     };

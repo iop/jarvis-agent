@@ -523,6 +523,8 @@ describe('architecture: ADR-0008 persistence', () => {
           engineFiles,
           /update\(\s*taskEvents\s*\)|delete\(\s*taskEvents\s*\)|UPDATE\s+task_events\b|DELETE\s+FROM\s+task_events\b/gi,
           'mutates task_events',
+          // The one exception: deleting a whole thread removes its journal rows (docs/specs/web-ui-design.md, THR-DEL-01).
+          (file) => file.path.endsWith('infrastructure/db/thread-repository.ts'),
         ),
       ),
     ).toEqual([]);

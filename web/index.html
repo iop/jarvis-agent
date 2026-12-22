@@ -2,8 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0a0b13" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link
       rel="preload"
       href="/fonts/inter-latin-wght-normal.woff2"
@@ -11,6 +15,24 @@
       type="font/woff2"
       crossorigin
     />
+    <script>
+      // Apply the theme before first paint (GR-15): the owner's choice, else the OS preference.
+      (function () {
+        var t = null;
+        try {
+          t = localStorage.getItem('jarvis.theme');
+        } catch (e) {}
+        if (t !== 'dark' && t !== 'light') {
+          t =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
+              ? 'light'
+              : 'dark';
+        }
+        document.documentElement.dataset.theme = t;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta && t === 'light') meta.setAttribute('content', '#fcfcfd');
+      })();
+    </script>
     <title>Jarvis</title>
   </head>
   <body>

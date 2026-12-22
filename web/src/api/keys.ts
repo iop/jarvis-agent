@@ -22,6 +22,7 @@ export const keys = {
   },
   usage: (params: { groupBy: string; from?: string; to?: string }) =>
     ['usage', params.groupBy, params.from ?? null, params.to ?? null] as const,
+  models: ['models'] as const,
   overview: ['overview'] as const,
   config: ['config'] as const,
   connections: ['connections'] as const,

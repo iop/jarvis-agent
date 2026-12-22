@@ -6,7 +6,9 @@ export type DomainErrorCode =
   | 'already_decided'
   | 'permission_expired'
   | 'permission_not_expired'
-  | 'run_not_running';
+  | 'run_not_running'
+  | 'thread_busy'
+  | 'card_open';
 
 /** The only error the domain throws; presentation maps `code` to HTTP once. */
 export class DomainError extends Error {

@@ -2,6 +2,7 @@ import { TaskModelSchema, type TaskKind, type TaskModel } from '@jarvis/shared';
 import { createTask } from '../../domain/index.js';
 import { transact } from '../transaction.js';
 import { ForbiddenError, InvalidInputError, NotFoundError } from '../errors.js';
+import type { CodeHost } from '../ports/code-host.js';
 import type { ConfigProvider } from '../ports/config-provider.js';
 import type { IdGenerator } from '../ports/id-generator.js';
 import type { RepoResolver } from '../ports/repo-resolver.js';
@@ -20,7 +21,10 @@ export interface CreateTaskInput {
   readonly description: string;
   /** ADR-0012: the repo to create the task's worktree in, besides the configured default. */
   readonly repo?: string;
-  /** ADR-0018: `ui_check` only looks at a pull request that already exists; `build` is the default. */
+  /**
+   * ADR-0018: `ui_check` only looks at a pull request that already exists; `build` is the default.
+   * `research` investigates read-only and reports; its `repo` is optional (docs/specs/research-tasks.md).
+   */
   readonly kind?: TaskKind;
   /** ADR-0018: the pull request a `ui_check` task is about; required for it, refused otherwise. */
   readonly pr?: string;
@@ -41,6 +45,7 @@ export class CreateTask {
       readonly config: ConfigProvider;
       readonly worktrees: WorktreeManager;
       readonly repos: RepoResolver;
+      readonly codeHost: Pick<CodeHost, 'canPush'>;
     },
   ) {}
 
@@ -50,6 +55,7 @@ export class CreateTask {
     const requested = this.requestedPullRequest(kind, input);
     const repoName = requested?.repo ?? input.repo;
     const targetRepo = repoName === undefined ? null : await this.resolve(repoName);
+    if (kind === 'build' && targetRepo !== null) await this.requirePushAccess(targetRepo);
     return transact(this.deps, async (tx, outbox) => {
       const thread = await tx.threads.get(identity.threadId);
       if (thread === null) throw new NotFoundError('thread', identity.threadId);
@@ -71,9 +77,11 @@ export class CreateTask {
               url: requested.url ?? pullRequestUrl(targetRepo!, requested.number),
             };
       const worktree =
-        pr === null
-          ? await this.deps.worktrees.create(id, targetRepo)
-          : await this.checkoutPullRequest(id, targetRepo, pr.number);
+        kind === 'research'
+          ? await this.deps.worktrees.createForResearch(id, targetRepo)
+          : pr === null
+            ? await this.deps.worktrees.create(id, targetRepo)
+            : await this.checkoutPullRequest(id, targetRepo, pr.number);
       const task = createTask({
         id,
         threadId: thread.id,
@@ -117,6 +125,14 @@ export class CreateTask {
     kind: TaskKind,
     input: CreateTaskInput,
   ): RequestedPullRequest | null {
+    if (kind === 'research') {
+      if (input.pr !== undefined) {
+        throw new InvalidInputError(
+          '`pr` needs kind "ui_check": a research task takes a pull request as context in its description',
+        );
+      }
+      return null;
+    }
     if (kind === 'build') {
       if (input.pr !== undefined) {
         throw new InvalidInputError('`pr` needs kind "ui_check": a build task earns its own PR');
@@ -150,6 +166,17 @@ export class CreateTask {
         `cannot check out pull request ${prNumber}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+  }
+
+  /** Without it a build task does all its work and fails at the very end, in `open_pr` (T-27). */
+  private async requirePushAccess(repo: { owner: string; name: string }): Promise<void> {
+    // No answer is no reason to refuse: the push itself will tell.
+    const allowed = await this.deps.codeHost.canPush(repo).catch(() => true);
+    if (allowed) return;
+    throw new InvalidInputError(
+      `Jarvis may not push to ${repo.owner}/${repo.name}, so it could not open a pull request there. ` +
+        "The owner has to give Jarvis's GitHub token write access to the repository (or check that it still exists), then ask again.",
+    );
   }
 
   private async resolve(repo: string): Promise<{ owner: string; name: string }> {

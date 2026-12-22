@@ -107,7 +107,7 @@ describe('EnforceTaskTimeouts', () => {
     app.artifacts.write(seeded.task.id, 'spec.md', 's');
     await runningWorker(app, seeded);
 
-    app.clock.advanceMinutes(59);
+    app.clock.advanceMinutes(89);
     await app.enforceTaskTimeouts.execute();
     expect(app.task(seeded.task.id).stage).toBe('Implementing');
 
@@ -117,12 +117,12 @@ describe('EnforceTaskTimeouts', () => {
     expect(app.task(seeded.task.id)).toMatchObject({
       stage: 'Failed',
       resumeStage: 'Implementing',
-      reason: 'Time limit reached: 60 of 60 active worker minutes used',
+      reason: 'Time limit reached: 90 of 90 active worker minutes used',
     });
     expect(app.runs.calls).toContainEqual({ type: 'stop_task_runs', taskId: seeded.task.id });
     expect(systemTexts(app, seeded.thread.id).at(-1)).toBe(
       [
-        `Task ${seeded.task.id} failed. Time limit reached: 60 of 60 active worker minutes used.`,
+        `Task ${seeded.task.id} failed. Time limit reached: 90 of 90 active worker minutes used.`,
         'Done so far: reached stage Implementing; wrote spec.md.',
         'Open question: retry with a fresh time budget, or cancel the task?',
       ].join('\n'),
@@ -143,7 +143,7 @@ describe('EnforceTaskTimeouts', () => {
     );
     await runningWorker(app, seeded, 'r-new');
 
-    app.clock.advanceMinutes(19);
+    app.clock.advanceMinutes(49);
     await app.enforceTaskTimeouts.execute();
     expect(app.task(seeded.task.id).stage).toBe('Implementing');
 
@@ -186,6 +186,26 @@ describe('activeWorkerMs', () => {
     const runs = [run('a', 0, 50), run('b', 60, 70), run('d', 61, 69, 'dispatcher')];
     expect(activeWorkerMs(runs, [retry(55)], at(80))).toBe(10 * 60_000);
   });
+
+  it('takes out the time a run waited on a permission card, answered, timed out or still open', () => {
+    const event = (type: string, minutes: number, permissionId: string) => ({
+      taskId: 'T-1',
+      type,
+      at: at(minutes),
+      actor: 'system' as const,
+      data: { permissionId },
+    });
+    const runs = [run('a', 0, 40), run('b', 50, null)];
+    const journal = [
+      event('permission_requested', 5, 'p1'),
+      event('permission_timeout', 35, 'p1'),
+      event('permission_requested', 36, 'p2'),
+      event('permission_answered', 38, 'p2'),
+      event('permission_requested', 55, 'p3'),
+    ];
+    // 40 + 20 minutes of runs, minus 30 + 2 + 15 minutes of waiting.
+    expect(activeWorkerMs(runs, journal, at(70))).toBe((60 - 47) * 60_000);
+  });
 });
 
 describe('PostProgressUpdates', () => {
@@ -198,7 +218,11 @@ describe('PostProgressUpdates', () => {
         run.id,
         {
           kind: 'tool_use',
-          payload: { toolUseId: 't1', name: 'Bash', input: { command: 'npm run lint' } },
+          payload: {
+            toolUseId: 't1',
+            name: 'Bash',
+            input: { command: 'cd /home/jarvis/.jarvis/worktrees/T-1 && npm run lint' },
+          },
         },
         app.clock.now(),
       ),
@@ -228,7 +252,11 @@ describe('PostProgressUpdates', () => {
     });
     await append({
       kind: 'tool_use',
-      payload: { toolUseId: 'u1', name: 'Edit', input: { file_path: 'client/src/Chart.tsx' } },
+      payload: {
+        toolUseId: 'u1',
+        name: 'Edit',
+        input: { file_path: '/home/jarvis/.jarvis/worktrees/T-1/client/src/Chart.tsx' },
+      },
     });
     await append({
       kind: 'tool_result',
@@ -243,7 +271,7 @@ describe('PostProgressUpdates', () => {
     app.clock.advanceMinutes(15 / 60);
     await app.postProgressUpdates.execute();
     expect(systemTexts(app, seeded.thread.id)).toEqual([
-      `The worker of ${seeded.task.id} is working — PR Open, 35 s in. Last note: Applying fixes: icon, sticky band. · Now: Edit client/src/Chart.tsx.`,
+      `The worker of ${seeded.task.id} is working — PR Open, 35 s in. Last note: Applying fixes: icon, sticky band. · Now: Edit src/Chart.tsx.`,
     ]);
 
     // The next one waits a whole `progressUpdateMinutes`.

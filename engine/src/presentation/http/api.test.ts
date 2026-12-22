@@ -3,6 +3,7 @@ import {
   ConfigDtoSchema,
   HealthSchema,
   ConnectionsDtoSchema,
+  ModelsDtoSchema,
   OverviewDtoSchema,
   SendSessionMessageResultSchema,
   TaskDetailDtoSchema,
@@ -272,6 +273,73 @@ describe('tasks', () => {
     expect(res.json()).toMatchObject({ code: 'not_found' });
   });
 
+  describe('the visual page of the spec (ADR-0033)', () => {
+    const page =
+      '<html><head><link rel="preconnect" href="https://fonts.googleapis.com">' +
+      '<link href="https://fonts.googleapis.com/css2?family=X" rel="stylesheet"><title>t</title></head>' +
+      '<body><main>spec</main></body></html>';
+
+    it('serves it sandboxed, without network and without caching', async () => {
+      const { http, app } = start();
+      const { task } = await app.seed.task({ stage: 'Spec Review' });
+      app.artifacts.writeExplain(task.id, page);
+
+      const res = await http.inject({ method: 'GET', url: `/api/tasks/${task.id}/explain` });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['content-type']).toContain('text/html');
+      const csp = String(res.headers['content-security-policy']);
+      expect(csp).toContain('sandbox allow-scripts');
+      expect(csp).not.toContain('allow-same-origin');
+      expect(csp).toContain("default-src 'none'");
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+      expect(res.headers['cache-control']).toBe('no-store');
+    });
+
+    it('drops the web-font links and adds the reply bridge to the parent frame', async () => {
+      const { http, app } = start();
+      const { task } = await app.seed.task({ stage: 'Spec Review' });
+      app.artifacts.writeExplain(task.id, page);
+
+      const res = await http.inject({ method: 'GET', url: `/api/tasks/${task.id}/explain` });
+
+      expect(res.body).not.toContain('fonts.googleapis.com');
+      expect(res.body).toContain('window.glimpse');
+      expect(res.body).toContain('data-send-back');
+      // Phone: a diagram fits the width instead of showing its left half.
+      expect(res.body).toContain('.frame:not(.is-full) .ve-svg');
+      expect(res.body).toContain('<main>spec</main>');
+    });
+
+    it("shows the page in the app's theme when one is asked for", async () => {
+      const { http, app } = start();
+      const { task } = await app.seed.task({ stage: 'Spec Review' });
+      const themed =
+        '<style>:root { color-scheme: light dark; } @media (prefers-color-scheme: light) { :root { --bg: #fff; } }</style>';
+      app.artifacts.writeExplain(task.id, themed);
+      const get = (query: string) =>
+        http.inject({ method: 'GET', url: `/api/tasks/${task.id}/explain${query}` });
+
+      const dark = (await get('?theme=dark')).body;
+      expect(dark).toContain('color-scheme: dark;');
+      expect(dark).toContain('@media not all {');
+      expect((await get('?theme=light')).body).toContain('@media all {');
+      // No theme, or an unknown one: the page follows the system setting, as written.
+      expect((await get('?theme=pink')).body).toContain(themed);
+    });
+
+    it('answers 404 for a task without a page and for an unknown task', async () => {
+      const { http, app } = start();
+      const { task } = await app.seed.task({ stage: 'Spec Review' });
+
+      const none = await http.inject({ method: 'GET', url: `/api/tasks/${task.id}/explain` });
+      const unknown = await http.inject({ method: 'GET', url: '/api/tasks/T-99/explain' });
+
+      expect(none.statusCode).toBe(404);
+      expect(unknown.statusCode).toBe(404);
+    });
+  });
+
   it('serves an artifact, also one that is not written yet, and rejects an unknown name', async () => {
     const { http, app } = start();
     const { task } = await app.seed.task({ stage: 'Context' });
@@ -489,6 +557,23 @@ describe('GET /api/health', () => {
     expect(res.statusCode).toBe(code);
     expect(res.json()).toMatchObject({ status, claude });
     expect(app.connections.checked).toEqual([]);
+  });
+});
+
+describe('models', () => {
+  it('GET /api/models lists every alias, with its capitalised name before any run', async () => {
+    const { http } = start();
+
+    const res = await http.inject({ method: 'GET', url: '/api/models' });
+
+    expect(res.statusCode).toBe(200);
+    const models = ModelsDtoSchema.parse(res.json());
+    expect(models.map((m) => [m.alias, m.label, m.resolvedId])).toEqual([
+      ['fable', 'Fable', null],
+      ['opus', 'Opus', null],
+      ['sonnet', 'Sonnet', null],
+      ['haiku', 'Haiku', null],
+    ]);
   });
 });
 

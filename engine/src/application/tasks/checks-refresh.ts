@@ -105,8 +105,9 @@ export async function proposeChecks(
 }
 
 /**
- * The owner answered a `CHECKS_UPDATE_TOOL` request. Allow → the proposed list becomes the frozen one
- * (`checks_fixed`, source `base_refresh_approved`) — but only if it still replaces the list it was
+ * The owner answered a `CHECKS_UPDATE_TOOL` request — raised by `open_pr` from main's AGENTS.md or by
+ * the worker's `propose_checks`. Allow → the proposed list becomes the frozen one (`checks_fixed`,
+ * source `base_refresh_approved` or `worker_proposed`) — but only if it still replaces the list it was
  * proposed against; deny → the approved list stays. Runs inside the answering transaction.
  */
 export async function settleChecksRequest(
@@ -143,7 +144,9 @@ export async function settleChecksRequest(
   }
   await deps.writer.note(tx, taskId, 'checks_fixed', 'owner', {
     commands: proposed,
-    source: 'base_refresh_approved',
+    // A list the worker proposed (propose_checks) is the worker's; one read from main's AGENTS.md
+    // keeps following main.
+    source: request.input['origin'] === 'worker' ? 'worker_proposed' : 'base_refresh_approved',
     cardId,
     previous,
     permissionId: request.id,

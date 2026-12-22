@@ -65,4 +65,13 @@ export class PgPermissionRepository implements PermissionRepository {
       .orderBy(asc(permissionRequests.requestedAt), asc(permissionRequests.ord));
     return rows.map(toDomain);
   }
+
+  async listByTask(taskId: string): Promise<readonly PermissionRequest[]> {
+    const rows = await this.db
+      .select()
+      .from(permissionRequests)
+      .where(eq(permissionRequests.taskId, taskId))
+      .orderBy(asc(permissionRequests.requestedAt), asc(permissionRequests.ord));
+    return rows.map(toDomain);
+  }
 }

@@ -15,13 +15,13 @@
 
 .toggle {
   padding: 0;
-  color: var(--color-accent);
+  color: var(--color-text-1);
   background: none;
   border: 0;
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   text-decoration: underline;
-  text-decoration-color: var(--color-accent-subtle);
+  text-decoration-color: var(--color-line-3);
   text-underline-offset: 3px;
   cursor: pointer;
 }

@@ -1,4 +1,5 @@
-import type { RunOutcome } from '../../domain/index.js';
+import type { TokenUsage } from '@jarvis/shared';
+import type { RunOutcome, SubscriptionLimits } from '../../domain/index.js';
 import type {
   AgentRunner,
   RunEventBody,
@@ -35,6 +36,14 @@ export class FakeProcess implements RunHandle {
 
   reportSession(claudeSessionId: string): Promise<void> {
     return this.listener.session(claudeSessionId);
+  }
+
+  reportUsage(messageId: string, usage: TokenUsage): Promise<void> {
+    return this.listener.usage(messageId, usage);
+  }
+
+  reportSubscriptionLimits(limits: SubscriptionLimits): Promise<void> {
+    return this.listener.subscriptionLimits(limits);
   }
 
   async exit(outcome: RunOutcome): Promise<void> {

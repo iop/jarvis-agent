@@ -5,19 +5,20 @@
 
 export type CheckCommandSource = 'agents_md' | 'worker';
 
-export type CheckCommandRefusal = 'checks_required' | 'checks_not_in_agents_md';
+export type CheckCommandRefusal = 'checks_required';
 
 export type ResolvedCheckCommands =
-  | { readonly ok: true; readonly commands: readonly string[]; readonly source: CheckCommandSource }
   | {
-      readonly ok: false;
-      readonly reason: CheckCommandRefusal;
-      /** The `proposed` entries that are not in `AGENTS.md`'s list (`checks_not_in_agents_md`). */
-      readonly offending: readonly string[];
-    };
+      readonly ok: true;
+      readonly commands: readonly string[];
+      readonly source: CheckCommandSource;
+      /** Commands of a worker list that the engine's reading of `AGENTS.md` did not find. */
+      readonly unlisted: readonly string[];
+    }
+  | { readonly ok: false; readonly reason: CheckCommandRefusal };
 
 /** Trims, drops empty entries and duplicates; keeps the order of the first occurrence. */
-function normalise(commands: readonly string[] | undefined): string[] {
+export function normaliseCommands(commands: readonly string[] | undefined): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
   for (const raw of commands ?? []) {
@@ -30,26 +31,31 @@ function normalise(commands: readonly string[] | undefined): string[] {
 }
 
 /**
- * Decides the list that spec approval will freeze. `AGENTS.md`'s commands win: the worker may only
- * narrow them. Without any, the worker's own list is accepted; without that, there is no list.
+ * Decides the list that spec approval will freeze (ADR-0022, amendment 2026-12-02). The worker's
+ * list wins: it read the repository and ran each command on the base, which a text parser cannot
+ * do. The owner approves whatever list this returns, so the engine's reading of `AGENTS.md` only
+ * marks the worker's commands it did not find (`unlisted`, shown on the card) and is the fallback
+ * when the worker passes none.
  */
 export function resolveCheckCommands(input: {
   readonly agentsMd: readonly string[];
   readonly proposed: readonly string[] | undefined;
 }): ResolvedCheckCommands {
-  const agentsMd = normalise(input.agentsMd);
-  const proposed = normalise(input.proposed);
+  const agentsMd = normaliseCommands(input.agentsMd);
+  const proposed = normaliseCommands(input.proposed);
 
-  if (agentsMd.length > 0) {
-    if (proposed.length === 0) return { ok: true, commands: agentsMd, source: 'agents_md' };
+  if (proposed.length > 0) {
     const known = new Set(agentsMd);
-    const offending = proposed.filter((command) => !known.has(command));
-    if (offending.length > 0) return { ok: false, reason: 'checks_not_in_agents_md', offending };
-    return { ok: true, commands: proposed, source: 'agents_md' };
+    return {
+      ok: true,
+      commands: proposed,
+      source: 'worker',
+      unlisted: proposed.filter((command) => !known.has(command)),
+    };
   }
-
-  if (proposed.length > 0) return { ok: true, commands: proposed, source: 'worker' };
-  return { ok: false, reason: 'checks_required', offending: [] };
+  if (agentsMd.length > 0)
+    return { ok: true, commands: agentsMd, source: 'agents_md', unlisted: [] };
+  return { ok: false, reason: 'checks_required' };
 }
 
 /** File names (any directory) whose content changes what "the checks" mean. */

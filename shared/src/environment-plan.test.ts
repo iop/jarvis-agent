@@ -156,6 +156,22 @@ describe('planCredentialViolations', () => {
     ).toEqual([]);
   });
 
+  it('does not take an author or the address of a login service for a credential', () => {
+    const env = {
+      AUTHOR_EMAIL: 'dev@example.com',
+      FIREBASE_AUTH_EMULATOR_HOST: 'auth-emulator:9099',
+      EMU_AUTH_ADDR: '0.0.0.0:9099',
+    };
+    expect(planCredentialViolations(plan({ env }))).toEqual([]);
+  });
+
+  it.each(['AUTH', 'BASIC_AUTH', 'AUTHORIZATION', 'AUTH_TOKEN_HOST', 'AUTHOR_TOKEN'])(
+    'still refuses a literal under %s',
+    (name) => {
+      expect(planCredentialViolations(plan({ env: { [name]: 'hunter2' } }))).not.toEqual([]);
+    },
+  );
+
   it('refuses a long random-looking value under an innocent name', () => {
     const problems = planCredentialViolations(
       plan({ env: { SOMETHING: 'Zk9vQ2x7LmR4pT8wYb3NcE6hJd1sFa5U' } }),

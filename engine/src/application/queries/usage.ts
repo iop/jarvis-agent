@@ -16,7 +16,8 @@ export function usageOf(
   now: IsoTime,
 ): UsageDto {
   return {
-    todayTokens: spentTokens,
+    // Cache reads count at a fraction (CACHE_READ_BUDGET_WEIGHT), so the sum can be fractional; the DTO is whole tokens.
+    todayTokens: Math.round(spentTokens),
     budgetTokens: limits.dailyBudgetTokens,
     resetsAt: nextLocalMidnight(now),
     paused: !canStartRun(spentTokens, limits).ok,

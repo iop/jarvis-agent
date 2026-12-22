@@ -1,7 +1,8 @@
 import { join } from 'node:path';
 import {
+  acceptsFollowUp,
+  ciState,
   assignWorkerSession,
-  isTerminal,
   startRun,
   type Message,
   type Run,
@@ -27,6 +28,8 @@ import type { CodeHost } from '../ports/code-host.js';
 import { fixLogPath, shortSha } from '../code-host/worker-input.js';
 import { worktreeFor } from '../tasks/worktree-for.js';
 import { taskRepoSlug } from '../profile/memory-support.js';
+import type { AttachmentPaths } from './owner-input.js';
+import { attachmentsOf, ownerInputText, threadAttachmentLines } from './owner-input.js';
 import { dispatcherMemoryBlock, ownerSections, workerMemoryBlock } from './memory-prompt.js';
 import { dispatcherFirstMessage, workerFirstMessage } from './run-prompt.js';
 import type { RunRegistry } from './run-registry.js';
@@ -44,6 +47,8 @@ export interface StartRunDeps {
   readonly runner: AgentRunner;
   readonly worktrees: WorktreeManager;
   readonly artifacts: ArtifactStore;
+  /** ADR-0032: where the owner's files are, for the input text. */
+  readonly attachments: AttachmentPaths;
   /** ADR-0018: read to describe the pull request a `ui_check` task is about. */
   readonly codeHost: CodeHost;
   readonly writer: TaskWriter;
@@ -120,6 +125,18 @@ export class StartRun {
     return prepared;
   }
 
+  /**
+   * ADR-0030 (amended): a pull request that sat for longer than the prompt cache lives. Resuming its
+   * session would write the whole build back into the cache to read one comment.
+   */
+  private async wentCold(tx: Repositories, task: Task, session: Session): Promise<boolean> {
+    if (task.kind !== 'build' || (task.stage !== 'PR Open' && task.stage !== 'Fixing'))
+      return false;
+    const last = (await tx.runs.listBySession(session.id)).at(-1);
+    if (last === undefined || last.finishedAt === null) return false;
+    return Date.parse(this.deps.clock.now()) - Date.parse(last.finishedAt) > SESSION_IDLE_MS;
+  }
+
   private async prepareWorker(
     tx: Repositories,
     outbox: Outbox,
@@ -130,7 +147,7 @@ export class StartRun {
   ): Promise<Prepared | null> {
     const { writer, ids, clock, worktrees, artifacts, config } = this.deps;
     let task = await tx.tasks.get(taskId);
-    if (task === null || isTerminal(task.stage) || NOT_STARTABLE.includes(task.stage)) return null;
+    if (task === null || !acceptsFollowUp(task) || NOT_STARTABLE.includes(task.stage)) return null;
     // The task's first run moves it out of Intake.
     if (task.stage === 'Intake') {
       task = await writer.move(tx, outbox, task, 'Context', { cause: 'worker_started' });
@@ -138,6 +155,13 @@ export class StartRun {
 
     let session =
       task.workerSessionId === null ? null : await tx.sessions.get(task.workerSessionId);
+    if (session !== null && (await this.wentCold(tx, task, session))) {
+      await writer.note(tx, task.id, 'worker_session_released', 'system', {
+        sessionId: session.id,
+        reason: 'idle',
+      });
+      session = null;
+    }
     if (session === null) {
       session = {
         id: ids.sessionId(),
@@ -164,11 +188,24 @@ export class StartRun {
       outbox,
       await tx.messages.queuedWorkerInput(task.id),
     );
+    // ATT-15: a session's first run also lists the files sent earlier in the thread.
+    const threadAttachments =
+      session.claudeSessionId === null
+        ? await threadAttachmentLines(
+            await tx.messages.listByThread(task.threadId),
+            this.deps.attachments,
+            new Set(pending.flatMap((m) => attachmentsOf(m).map((file) => file.id))),
+          )
+        : [];
     const worktree = await worktreeFor(worktrees, task);
     const notice = joinNotices([
       fixLog,
       session.claudeSessionId !== null && task.kind === 'build' && (await oldRules(tx, task.id))
         ? MOVED_TO_OPEN_PR
+        : null,
+      // Only the first session of a task begins in Context; any other one begins mid-task.
+      session.claudeSessionId === null && task.kind === 'build' && task.stage !== 'Context'
+        ? FRESH_SESSION
         : null,
     ]);
     const run = startRun({
@@ -203,7 +240,8 @@ export class StartRun {
           softCapChars: config.current().memory.softCapChars,
           fileExists: (relativePath) => worktrees.hasFile(worktree.path, relativePath),
         }),
-        pending: pending.map(textOf),
+        pending: await Promise.all(pending.map((m) => ownerInputText(m, this.deps.attachments))),
+        threadAttachments,
         description,
       }),
     };
@@ -290,7 +328,19 @@ export class StartRun {
     const prNumber = found.task.pr.number;
     const repo = task.targetRepo ?? undefined;
     try {
-      const headSha = found.headSha ?? (await codeHost.snapshot(prNumber, repo)).headSha;
+      const now = await codeHost.snapshot(prNumber, repo).catch((error: unknown) => {
+        if (found.headSha === null) throw error;
+        return null;
+      });
+      const headSha = found.headSha ?? now?.headSha ?? '';
+      // The failure may be old news: a re-run of the same commit can be green or going by now.
+      const ci = now?.headSha === headSha ? ciState(now) : 'failed';
+      if (ci === 'passed') {
+        return `CI passes on ${shortSha(headSha)} now: the failure in the earlier message is gone, do not look for its cause. Do what the pending messages ask; if they ask for no code change, call open_pr without a new commit.`;
+      }
+      if (ci === 'running') {
+        return `CI is running again on ${shortSha(headSha)}; the failure in the earlier message may be gone. Check pr_status before you change anything for it.`;
+      }
       const relative = fixLogPath(headSha);
       const logs = await codeHost.failedCheckLogs(prNumber, headSha, repo);
       if (logs.length === 0) {
@@ -359,7 +409,7 @@ export class StartRun {
       firstMessage: dispatcherFirstMessage({
         preferences: ownerSections(profile),
         learned: dispatcherMemoryBlock(profile),
-        messages: delivered.map(textOf),
+        messages: await Promise.all(delivered.map((m) => ownerInputText(m, this.deps.attachments))),
       }),
     };
   }
@@ -397,6 +447,7 @@ export class StartRun {
       role: run.role,
       threadId: run.threadId,
       taskId: run.taskId,
+      sessionId: session.id,
       token: registry.issue(identity),
       handle: null,
     };
@@ -468,6 +519,16 @@ export class StartRun {
   }
 }
 
+/** How long a session's prompt cache lives: on the server a resume was still warm after 31 min, cold after 77. */
+const SESSION_IDLE_MS = 60 * 60 * 1000;
+
+/** ADR-0030 (amended): said to a session that starts where another one left off. */
+const FRESH_SESSION =
+  'This is a new session of a task already under way: you remember nothing of its earlier stages. ' +
+  'Before anything else read context.md, spec.md, plan.md and tasks.md in artifactsDir, plus decisions.md, ' +
+  'review.md, pr-body.md and result.md when they exist, and `git log` of the branch. They are the hand-off: ' +
+  'do not redo a stage they record as finished, and do not explore the repository again beyond what they point to.';
+
 /** ADR-0022: said to a resumed session whose system prompt still describes pushing by hand. */
 const MOVED_TO_OPEN_PR =
   'Since this release you cannot push or open PRs: commit, then call open_pr; the engine runs the checks.';
@@ -504,8 +565,6 @@ function ciLogContent(
     })
     .join('\n\n');
 }
-
-const textOf = (message: Message): string => String(message.body.text ?? '');
 
 /** The description the dispatcher gave when it created the task (`task_created` journal event). */
 async function descriptionOf(tx: Repositories, taskId: string): Promise<string | null> {

@@ -3,29 +3,10 @@
 How to run Jarvis on a server (ADR-0016) with secrets from Infisical (ADR-0015). Unit files, the
 Infisical wrapper and the `vite preview` block are in [`deploy/`](../../deploy/README.md).
 
-```mermaid
-flowchart LR
-    subgraph tailnet[Owner's tailnet]
-        laptop([Laptop / phone])
-        subgraph vps[Hetzner VPS, user jarvis]
-            ts[tailscale serve :443]
-            web[jarvis-web: vite preview 127.0.0.1:5180]
-            engine[jarvis-engine: 127.0.0.1:4310]
-            pg[(Postgres in Docker 127.0.0.1:5433)]
-            claude["claude -p (subscription login in ~/.claude)"]
-        end
-    end
-    inf[(Infisical: prod env)]
-    gh[(GitHub)]
-
-    laptop -- HTTPS --> ts --> web -- /api --> engine --> pg
-    engine --> claude
-    engine -- infisical run --> inf
-    claude & engine --> gh
-```
+![Jarvis on a server: inside your tailnet, tailscale serve on the VPS proxies HTTPS to jarvis-web on loopback, which forwards /api to jarvis-engine; the engine uses Postgres in Docker, spawns claude -p with the subscription login, takes secrets from Infisical, and talks to GitHub.](../images/deployment.svg)
 
 To try the Linux user, Node/pnpm and the headless `claude` login before the server exists, use the laptop
-rehearsal in the README ("Rehearse the server setup", ADR-0016). It does not cover systemd, journald, Tailscale or
+rehearsal in [`docs/running.md`](../running.md) ("Rehearse the server setup", ADR-0016). It does not cover systemd, journald, Tailscale or
 the firewall.
 
 ## 1. Server
@@ -155,6 +136,23 @@ sudo cp deploy/systemd/jarvis-*.service /etc/systemd/system/ && sudo systemctl d
 `After=docker.service` does not mean Postgres accepts connections. The unit's start gate
 (`scripts/wait-healthy.sh`) accepts 503 as "alive, database down", so the engine is not killed while Postgres comes up.
 
+**Memory.** Every worker run brings its own `claude`, the target repository's checks and, for a UI check,
+a browser, so a few runs at once can exhaust a small server. The engine unit sets `OOMPolicy=continue`: when
+the kernel OOM killer takes one of those processes, only its run fails. Under systemd's default (`stop`) the
+whole unit was stopped with SIGTERM and restarted, which killed every run and then started them all again at
+once. Below 8 GB of RAM, add swap and keep `limits.maxConcurrentWorkers` low:
+
+```sh
+fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+```
+
+**Stopping.** On SIGTERM the engine closes its HTTP server with `forceCloseConnections`, so the UI's event
+stream and a worker's waiting permission long-poll are cut instead of holding the stop open (both reconnect
+to the next engine), and it exits by itself after 15 s at the latest, well inside systemd's 90 s stop
+timeout. Before 2026-12-02 a pending permission card made every redeploy end in a SIGKILL. The unit still
+logs `status=1/FAILURE` on a stop: `infisical run`, the main process, exits 1 when it gets SIGTERM.
+
 Then `systemctl enable --now jarvis-engine jarvis-web` and `tailscale serve --bg 5180`. Open
 `https://<host>.<tailnet>.ts.net` from any device in your tailnet.
 
@@ -192,6 +190,10 @@ this repo's script.
 
 Hetzner automatic backups (daily snapshot of the whole disk) cover Postgres, `~/.jarvis` and `~/.claude`.
 After a restore, check `claude -p "ping"`; log in again if the session expired.
+
+The owner's chat attachments (`~/.jarvis/attachments`, ADR-0032) are not backed up on purpose: they only serve to
+start a task and are deleted when it ends, so a restore can bring back files of a finished task or lose those of
+a running one; the owner sends them again. Do not count them in a restore check.
 
 ## 7. Hardening runbook (H2 egress, H3 root deploy)
 

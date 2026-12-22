@@ -36,6 +36,30 @@ const UI_CHECK_HIDDEN_MEMORY_TOOLS = [
   'remember_owner',
 ];
 
+/**
+ * docs/specs/research-tasks.md: a `research` worker is read-only. No shell (so no `git commit`,
+ * `git push`, `gh`, no repository checks and no `sed -i`), no editors, and no `Write` anywhere in
+ * its working directory — `Write` stays for `result.md`, which lives in the artifacts directory,
+ * outside the worktree. The Jarvis tools that would spec, commit, open a PR or comment on one are
+ * hidden too (the engine refuses them by stage as well), and so is the browser.
+ */
+const RESEARCH_DENIED_TOOLS = ['Bash', 'Edit', 'NotebookEdit', 'mcp__playwright'];
+const RESEARCH_HIDDEN_JARVIS_TOOLS = [
+  'submit_spec_for_approval',
+  'propose_checks',
+  'open_pr',
+  'pr_status',
+  'start_dev_server',
+  'stop_dev_server',
+  'comment_on_pr',
+];
+
+/** ADR-0034: the run statistics are for research tasks; build and ui_check runs do not see them. */
+const STATS_TOOLS = ['task_stats', 'period_stats'];
+
+/** `//` is how a permission rule names an absolute path. */
+const writeRuleFor = (dir: string): string => `Write(/${dir.replace(/\/+$/, '')}/**)`;
+
 export const mcpToolName = (tool: string): string => `mcp__jarvis__${tool}`;
 
 /** The argv of one `claude` process (ADR-0003, ADR-0009). The prompt itself goes over stdin. */
@@ -43,7 +67,12 @@ export function buildRunArgs(
   spec: RunSpec,
   ctx: Pick<
     RunContext,
-    'agentDir' | 'runDir' | 'ownerPluginDir' | 'ownerPluginPresent' | 'claudeAiConnectors'
+    | 'agentDir'
+    | 'runDir'
+    | 'ownerPluginDir'
+    | 'ownerPluginPresent'
+    | 'vendorPluginDirs'
+    | 'claudeAiConnectors'
   >,
 ): string[] {
   // ADR-0027: the owner's claude.ai connectors exist only for a run that is not strict and reads
@@ -71,6 +100,8 @@ export function buildRunArgs(
     ...(ctx.ownerPluginDir !== undefined && ctx.ownerPluginPresent === true
       ? ['--plugin-dir', ctx.ownerPluginDir]
       : []),
+    // ADR-0031: plugins the owner installed by hand, for every role, after the owner's own.
+    ...(ctx.vendorPluginDirs ?? []).flatMap((dir) => ['--plugin-dir', dir]),
     '--setting-sources',
     // ADR-0018: a `ui_check` run's working directory is a pull request's head, which may be
     // someone else's. `project` and `local` read `.claude/settings.json` from exactly there. They
@@ -96,7 +127,23 @@ export function buildRunArgs(
   if (spec.role === 'worker' && spec.taskKind === 'ui_check') {
     args.push(
       '--disallowedTools',
-      [...UI_CHECK_DENIED_TOOLS, ...UI_CHECK_HIDDEN_MEMORY_TOOLS.map(mcpToolName)].join(','),
+      [
+        ...UI_CHECK_DENIED_TOOLS,
+        ...[...UI_CHECK_HIDDEN_MEMORY_TOOLS, ...STATS_TOOLS].map(mcpToolName),
+      ].join(','),
+    );
+  }
+  if (spec.role === 'worker' && (spec.taskKind ?? 'build') === 'build') {
+    args.push('--disallowedTools', STATS_TOOLS.map(mcpToolName).join(','));
+  }
+  if (spec.role === 'worker' && spec.taskKind === 'research') {
+    args.push(
+      '--disallowedTools',
+      [
+        ...RESEARCH_DENIED_TOOLS,
+        ...RESEARCH_HIDDEN_JARVIS_TOOLS.map(mcpToolName),
+        writeRuleFor(spec.cwd),
+      ].join(','),
     );
   }
   if (spec.role === 'dispatcher') {

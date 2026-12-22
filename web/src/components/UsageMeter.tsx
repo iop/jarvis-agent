@@ -1,9 +1,5 @@
-import { useState } from 'react';
-import { Link } from 'react-router';
 import type { UsageDto } from '@jarvis/shared';
-import { useCanMutate, useResetUsage } from '../api/queries';
 import { formatTokenCount } from '../features/tasks/format';
-import { ConfirmDialog } from './ConfirmDialog';
 import { RelativeTime } from './RelativeTime';
 import styles from './UsageMeter.module.css';
 
@@ -16,43 +12,7 @@ export function usageLevel(usage: UsageDto): UsageLevel {
   return usage.todayTokens / usage.budgetTokens >= WARNING_RATIO ? 'warning' : 'ok';
 }
 
-interface UsageMeterProps {
-  usage: UsageDto;
-  /** `compact` is the shell link to `/config`; `full` adds the reset time and state text. */
-  variant?: 'compact' | 'full';
-}
-
-/** Starts "spent today" over from now (LIM-04); asks first because it cannot be undone. */
-function ResetUsageButton() {
-  const [asking, setAsking] = useState(false);
-  const reset = useResetUsage();
-  const canMutate = useCanMutate();
-  return (
-    <>
-      <button
-        type="button"
-        className={styles.reset}
-        disabled={!canMutate || reset.isPending}
-        onClick={() => setAsking(true)}
-      >
-        Reset
-      </button>
-      <ConfirmDialog
-        open={asking}
-        title="Reset today's usage?"
-        description="Tokens used today start again from 0 and queued work starts at once. Midnight still resets it as before."
-        confirmLabel="Reset usage"
-        onConfirm={() => {
-          setAsking(false);
-          reset.mutate();
-        }}
-        onCancel={() => setAsking(false)}
-      />
-    </>
-  );
-}
-
-export function UsageMeter({ usage, variant = 'compact' }: UsageMeterProps) {
+export function UsageMeter({ usage }: { usage: UsageDto }) {
   const level = usageLevel(usage);
   const percent = Math.min(100, Math.round((usage.todayTokens / usage.budgetTokens) * 100));
   const label = `${formatTokenCount(usage.todayTokens)} / ${formatTokenCount(usage.budgetTokens)} tokens today`;
@@ -71,18 +31,6 @@ export function UsageMeter({ usage, variant = 'compact' }: UsageMeterProps) {
   const state =
     level === 'paused' ? 'Paused' : level === 'warning' ? `Near limit (${percent}%)` : null;
 
-  if (variant === 'compact') {
-    return (
-      <div className={styles.row}>
-        <Link to="/config" className={`${styles.meter} ${styles.compact}`}>
-          <span>{label}</span>
-          {state ? <strong className={styles[level]}>{state}</strong> : null}
-          {bar}
-        </Link>
-        <ResetUsageButton />
-      </div>
-    );
-  }
   return (
     <div className={styles.meter}>
       <p className={styles.headline}>{label}</p>

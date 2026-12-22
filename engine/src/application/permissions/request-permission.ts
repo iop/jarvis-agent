@@ -12,6 +12,8 @@ import { recordPermissionEvent } from './record-permission-event.js';
 export interface PermissionRequestInput {
   readonly tool_name: string;
   readonly input: Readonly<Record<string, unknown>>;
+  /** What the owner reads on the card; defaults to "<requester> asks to use <tool>". */
+  readonly description?: string;
 }
 
 /** SLK-05: a run asks for a tool it may not use on its own; the owner sees a card in the task's thread. */
@@ -36,7 +38,7 @@ export class RequestPermission {
         threadId: identity.threadId,
         taskId: task?.id ?? null,
         tool: input.tool_name,
-        description: `${requester} asks to use ${input.tool_name}`,
+        description: input.description ?? `${requester} asks to use ${input.tool_name}`,
         input: input.input,
         at: this.deps.clock.now(),
         timeoutMinutes: this.deps.config.current().limits.permissionTimeoutMinutes,

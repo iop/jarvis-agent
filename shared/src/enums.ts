@@ -20,9 +20,10 @@ export const TASK_STAGES = TaskStageSchema.options;
 /**
  * ADR-0018: what a task is for. `build` writes code and opens a PR; `ui_check` only looks at a PR
  * that already exists. The kind decides which stage transitions are legal, so a `build` task can
- * never skip `Spec Review` through the short path a check needs.
+ * never skip `Spec Review` through the short path a check needs. `research` (docs/specs/research-tasks.md)
+ * investigates read-only and ends with a report: `Intake -> Context -> Done`.
  */
-export const TaskKindSchema = z.enum(['build', 'ui_check']);
+export const TaskKindSchema = z.enum(['build', 'ui_check', 'research']);
 export type TaskKind = z.infer<typeof TaskKindSchema>;
 export const TASK_KINDS = TaskKindSchema.options;
 

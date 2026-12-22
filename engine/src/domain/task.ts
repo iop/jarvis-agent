@@ -55,6 +55,15 @@ export function isActive(task: Pick<Task, 'stage'>): boolean {
   return !isTerminal(task.stage);
 }
 
+/**
+ * Whether the owner's words still reach the task's worker. A finished task takes none, except a
+ * `Done` research task: its report can be questioned or extended in the same session
+ * (docs/specs/research-tasks.md 4.5) without the stage changing.
+ */
+export function acceptsFollowUp(task: Pick<Task, 'stage' | 'kind'>): boolean {
+  return !isTerminal(task.stage) || (task.kind === 'research' && task.stage === 'Done');
+}
+
 const EXITS = ['Blocked', 'Failed', 'Cancelled'] as const satisfies readonly TaskStage[];
 
 /**
@@ -97,8 +106,30 @@ export const UI_CHECK_TRANSITIONS: Readonly<Record<TaskStage, readonly TaskStage
   Cancelled: [],
 };
 
+/**
+ * docs/specs/research-tasks.md: a `research` task investigates read-only and ends with a report.
+ * `Context` is the investigation and it closes itself with `Done`: it has no spec to approve, no
+ * code, no PR, so every stage between is a dead one that allows only the exits.
+ */
+export const RESEARCH_TRANSITIONS: Readonly<Record<TaskStage, readonly TaskStage[]>> = {
+  Intake: ['Context', ...EXITS],
+  Context: ['Done', ...EXITS],
+  'Spec Review': [...EXITS],
+  Implementing: [...EXITS],
+  Verifying: [...EXITS],
+  Reviewing: [...EXITS],
+  'PR Open': [...EXITS],
+  Fixing: [...EXITS],
+  Blocked: ['Cancelled'],
+  Done: [],
+  Failed: [],
+  Cancelled: [],
+};
+
 export function transitionsOf(kind: TaskKind): Readonly<Record<TaskStage, readonly TaskStage[]>> {
-  return kind === 'ui_check' ? UI_CHECK_TRANSITIONS : TRANSITIONS;
+  if (kind === 'ui_check') return UI_CHECK_TRANSITIONS;
+  if (kind === 'research') return RESEARCH_TRANSITIONS;
+  return TRANSITIONS;
 }
 
 export type TransitionCause =
@@ -112,9 +143,12 @@ export type TransitionCause =
   | 'checks_red'
   | 'pr_opened'
   | 'ci_failed'
+  | 'ci_recovered'
   | 'review_comment'
   | 'owner_request'
   | 'ci_green_approved'
+  | 'pr_merged'
+  | 'pr_closed'
   | 'owner_done'
   | 'ask_owner'
   | 'source_unavailable'
@@ -123,6 +157,7 @@ export type TransitionCause =
   | 'owner_retry'
   | 'checks_exhausted'
   | 'task_timeout'
+  | 'start_failed'
   | 'owner_cancelled';
 
 /** Who triggers each cause; recorded as the journal actor. */
@@ -137,9 +172,12 @@ export const CAUSE_ACTOR: Readonly<Record<TransitionCause, EventActor>> = {
   checks_red: 'system',
   pr_opened: 'system',
   ci_failed: 'system',
+  ci_recovered: 'system',
   review_comment: 'system',
   owner_request: 'owner',
   ci_green_approved: 'system',
+  pr_merged: 'system',
+  pr_closed: 'system',
   owner_done: 'owner',
   ask_owner: 'agent',
   source_unavailable: 'system',
@@ -148,6 +186,7 @@ export const CAUSE_ACTOR: Readonly<Record<TransitionCause, EventActor>> = {
   owner_retry: 'owner',
   checks_exhausted: 'system',
   task_timeout: 'system',
+  start_failed: 'system',
   owner_cancelled: 'owner',
 };
 
@@ -172,7 +211,7 @@ export interface NewTask {
   readonly at: IsoTime;
   /** ADR-0012: the repo the worktree was created against, besides the configured default. */
   readonly targetRepo?: TargetRepo | null;
-  /** ADR-0018: `build` unless the task only checks a PR that already exists. */
+  /** ADR-0018: `build` unless the task only checks a PR that already exists, or only researches. */
   readonly kind?: TaskKind;
   /** ADR-0018: a `ui_check` task knows its pull request from the start; a `build` task earns one. */
   readonly pr?: PullRequestRef | null;
@@ -252,6 +291,11 @@ export function attachPullRequest(task: Task, pr: PullRequestRef, at: IsoTime): 
 
 export function assignWorkerSession(task: Task, sessionId: string, at: IsoTime): Task {
   return { ...task, workerSessionId: sessionId, updatedAt: at };
+}
+
+/** ADR-0030 (amended): the task's next run starts a session of its own, from the artifacts. */
+export function releaseWorkerSession(task: Task, at: IsoTime): Task {
+  return { ...task, workerSessionId: null, updatedAt: at };
 }
 
 /** ADR-0012: names the repo this task's worktree is created in, besides the configured default. */

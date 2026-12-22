@@ -176,6 +176,12 @@ class Execution implements RunHandle {
         case 'session':
           this.enqueue(() => this.listener.session(parsed.sessionId));
           break;
+        case 'usage':
+          this.enqueue(() => this.listener.usage(parsed.messageId, parsed.usage));
+          break;
+        case 'subscription_limits':
+          this.enqueue(() => this.listener.subscriptionLimits(parsed.snapshot));
+          break;
         case 'outcome':
           this.outcome = parsed.outcome;
           this.endInput(); // the run is over: let the process end

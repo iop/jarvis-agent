@@ -1,0 +1,32 @@
+/* The host decides where the button sits and when it shows; this is only its look. */
+.button {
+  display: inline-flex;
+  padding: var(--space-1);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-control);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.button:hover {
+  color: var(--color-bad);
+  background: var(--surface-hover);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.7;
+  }
+}

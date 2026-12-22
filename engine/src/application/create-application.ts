@@ -1,4 +1,5 @@
 import { HandleCodeHostChange } from './code-host/handle-code-host-change.js';
+import { GetPrStatus } from './code-host/get-pr-status.js';
 import { PollPullRequests } from './code-host/poll-pull-requests.js';
 import { ListTasks } from './conversation/list-tasks.js';
 import { ListCapabilities } from './capabilities/list-capabilities.js';
@@ -24,21 +25,27 @@ import { ExpirePermission } from './permissions/expire-permission.js';
 import { PermissionWaiters } from './permissions/permission-waiters.js';
 import { RequestPermission } from './permissions/request-permission.js';
 import { GetArtifact } from './queries/get-artifact.js';
+import { GetExplain } from './queries/get-explain.js';
 import { GetConfig } from './queries/get-config.js';
 import { GetConnections } from './queries/get-connections.js';
 import { GetHealth } from './queries/get-health.js';
 import { GetOverview } from './queries/get-overview.js';
+import { GetModels } from './queries/get-models.js';
 import { GetUsage } from './queries/get-usage.js';
+import { GetPeriodStats } from './queries/get-period-stats.js';
+import { GetTaskStats } from './queries/get-task-stats.js';
 import { GetRunEvents } from './queries/get-run-events.js';
 import { GetSession } from './queries/get-session.js';
 import { GetTask } from './queries/get-task.js';
 import { GetTasks } from './queries/get-tasks.js';
 import { GetThread } from './queries/get-thread.js';
 import { GetThreads } from './queries/get-threads.js';
+import { TaskWaiting } from './queries/waiting.js';
 import { ResumeAfterRestart } from './recovery/resume-after-restart.js';
 import { DetectStalls } from './supervision/detect-stalls.js';
 import { EnforceTaskTimeouts } from './supervision/enforce-task-timeouts.js';
 import { ExpireOrphanedPermissions } from './supervision/expire-orphaned-permissions.js';
+import { NotifyOwner } from './supervision/notify-owner.js';
 import { PostProgressUpdates } from './supervision/post-progress-updates.js';
 import { LiveRuns } from './runs/live-runs.js';
 import { ResetDailyUsage } from './runs/reset-daily-usage.js';
@@ -52,8 +59,15 @@ import { PostOwnerMessage } from './conversation/post-owner-message.js';
 import { Reply } from './conversation/reply.js';
 import { SendToTask } from './conversation/send-to-task.js';
 import { ThreadMessages } from './conversation/thread-messages.js';
+import type { SubscriptionPlanSource } from './ports/subscription-plan-source.js';
 import type { AgentRunner } from './ports/agent-runner.js';
 import type { ArtifactStore } from './ports/artifact-store.js';
+import type { AttachmentStore } from './ports/attachment-store.js';
+import {
+  OpenAttachment,
+  SweepAttachments,
+  UploadAttachment,
+} from './attachments/attachment-use-cases.js';
 import type { BranchPublisher } from './ports/branch-publisher.js';
 import type { CapabilityCatalog, OwnerPluginStore } from './ports/capabilities.js';
 import type { CheckRunner } from './ports/check-runner.js';
@@ -69,6 +83,7 @@ import type { ProfileFiles } from './ports/profile-files.js';
 import type { ProfileStore } from './ports/profile-store.js';
 import type { RepoInfo } from './ports/repo-info.js';
 import type { RepoResolver } from './ports/repo-resolver.js';
+import type { OwnerNotifier } from './ports/owner-notifier.js';
 import type { RunCoordinator } from './ports/run-coordinator.js';
 import type { UnitOfWork } from './ports/unit-of-work.js';
 import type { WorktreeManager } from './ports/worktree-manager.js';
@@ -80,10 +95,13 @@ import { CreateTask } from './tasks/create-task.js';
 import { LogNote } from './tasks/log-note.js';
 import { PostUpdate } from './tasks/post-update.js';
 import { OpenPr } from './tasks/open-pr.js';
+import { ProposeChecks } from './tasks/propose-checks.js';
 import { ReportStage } from './tasks/report-stage.js';
 import { RetryStage } from './tasks/retry-stage.js';
 import { SetTaskTargetRepo } from './tasks/set-task-target-repo.js';
 import { HoldTask, ResumeTask, SetTaskModel } from './tasks/hold-task.js';
+import { DeleteMessage } from './conversation/delete-message.js';
+import { DeleteThread } from './conversation/delete-thread.js';
 import { ArchiveThread } from './conversation/archive-thread.js';
 import { SendNow } from './conversation/send-now.js';
 import { StatusCard } from './tasks/status-card.js';
@@ -104,6 +122,7 @@ export interface ApplicationPorts extends Omit<Notifiers, 'runs'> {
   readonly config: ConfigProvider;
   readonly worktrees: WorktreeManager;
   readonly artifacts: ArtifactStore;
+  readonly attachments: AttachmentStore;
   readonly codeHost: CodeHost;
   /** ADR-0022: runs the owner-approved check commands in a task's worktree. */
   readonly checkRunner: CheckRunner;
@@ -114,6 +133,8 @@ export interface ApplicationPorts extends Omit<Notifiers, 'runs'> {
    * before it runs anything. Left out (true) in tests.
    */
   readonly hostConfigured?: boolean;
+  /** ADR-0035: pushes to the owner's phone; absent when no `NTFY_URL` is set. */
+  readonly notifier?: OwnerNotifier;
   readonly runner: AgentRunner;
   readonly profile: ProfileStore;
   /** Read side of the Config and Connections screens. */
@@ -133,6 +154,8 @@ export interface ApplicationPorts extends Omit<Notifiers, 'runs'> {
   readonly ownerPlugin: OwnerPluginStore;
   /** The engine's version, read once at start-up. */
   readonly version: string;
+  /** The owner's Claude plan for the usage meter; left out in tests. */
+  readonly subscriptionPlan?: SubscriptionPlanSource;
   /**
    * What the task and conversation use cases ask for runs. The `RunScheduler` by default; tests
    * that only check what was asked pass a recording one so no process is involved.
@@ -157,13 +180,20 @@ export interface Application {
   readonly postUpdate: PostUpdate;
   /** ADR-0022: the engine runs the checks, pushes the branch and opens the draft PR. */
   readonly openPr: OpenPr;
+  readonly proposeChecks: ProposeChecks;
+  readonly getPrStatus: GetPrStatus;
   readonly cancelTask: CancelTask;
   readonly retryStage: RetryStage;
   readonly setTaskTargetRepo: SetTaskTargetRepo;
   readonly holdTask: HoldTask;
   readonly resumeTask: ResumeTask;
   readonly setTaskModel: SetTaskModel;
+  readonly uploadAttachment: UploadAttachment;
+  readonly openAttachment: OpenAttachment;
+  readonly sweepAttachments: SweepAttachments;
   readonly archiveThread: ArchiveThread;
+  readonly deleteThread: DeleteThread;
+  readonly deleteMessage: DeleteMessage;
   readonly sendNow: SendNow;
   readonly remember: Remember;
   /** ADR-0021: the rest of the memory tools. */
@@ -192,6 +222,7 @@ export interface Application {
   readonly pollPullRequests: PollPullRequests;
   readonly detectStalls: DetectStalls;
   readonly postProgressUpdates: PostProgressUpdates;
+  readonly notifyOwner: NotifyOwner;
   readonly enforceTaskTimeouts: EnforceTaskTimeouts;
   readonly expireOrphanedPermissions: ExpireOrphanedPermissions;
   readonly resumeAfterRestart: ResumeAfterRestart;
@@ -201,6 +232,7 @@ export interface Application {
   readonly getTasks: GetTasks;
   readonly getTask: GetTask;
   readonly getArtifact: GetArtifact;
+  readonly getExplain: GetExplain;
   readonly getSession: GetSession;
   readonly getRunEvents: GetRunEvents;
   readonly getOverview: GetOverview;
@@ -208,6 +240,12 @@ export interface Application {
   readonly getConnections: GetConnections;
   readonly getHealth: GetHealth;
   readonly getUsage: GetUsage;
+  /** ADR-0034: run statistics for research workers (`task_stats`). */
+  readonly taskStats: GetTaskStats;
+  /** ADR-0034: the summary over a period (`period_stats`). */
+  readonly periodStats: GetPeriodStats;
+  /** The `claude --model` aliases with the model version each last resolved to. */
+  readonly getModels: GetModels;
   /** ADR-0025: the Capabilities page and the owner's own skills and subagents. */
   readonly listCapabilities: ListCapabilities;
   readonly getOwnerCapability: GetOwnerCapability;
@@ -217,7 +255,7 @@ export interface Application {
 
 /** Wires the use cases of conversation/, tasks/, runs/, permissions/, code-host/, supervision/ and recovery/ over the given ports. */
 export function createApplication(ports: ApplicationPorts): Application {
-  const { uow, ids, clock, config, worktrees, artifacts } = ports;
+  const { uow, ids, clock, config, worktrees, artifacts, attachments } = ports;
   const startedAt = clock.now();
   const messages = new ThreadMessages({ ids, clock });
   const statusCard = new StatusCard({ messages, config });
@@ -243,6 +281,7 @@ export function createApplication(ports: ApplicationPorts): Application {
     runner: ports.runner,
     worktrees,
     artifacts,
+    attachments,
     codeHost: ports.codeHost,
     writer,
     messages,
@@ -259,6 +298,7 @@ export function createApplication(ports: ApplicationPorts): Application {
     logger: ports.logger,
   };
   const deps = { uow, notifiers, clock, writer, messages };
+  const sweepAttachments = new SweepAttachments({ ...deps, attachments });
   const waiters = new PermissionWaiters();
   const expirePermission = new ExpirePermission({ ...deps, waiters, eventLog });
   const requestPermission = new RequestPermission({ ...deps, ids, config, eventLog });
@@ -288,11 +328,25 @@ export function createApplication(ports: ApplicationPorts): Application {
   const answerQuestion = new AnswerQuestion(deps);
   const answerDecision = new AnswerDecision(deps);
   return {
-    postOwnerMessage: new PostOwnerMessage({ ...deps, ids, answerQuestion, answerDecision }),
+    postOwnerMessage: new PostOwnerMessage({
+      ...deps,
+      ids,
+      answerQuestion,
+      answerDecision,
+      attachments,
+      config,
+    }),
     reply: new Reply(deps),
     listTasks: new ListTasks({ uow, runs: notifiers.runs }),
     sendToTask: new SendToTask(deps),
-    createTask: new CreateTask({ ...deps, ids, config, worktrees, repos: ports.repos }),
+    createTask: new CreateTask({
+      ...deps,
+      ids,
+      config,
+      worktrees,
+      repos: ports.repos,
+      codeHost: ports.codeHost,
+    }),
     submitSpec: new SubmitSpec({ ...deps, artifacts, repoInfo: ports.repoInfo, worktrees }),
     answerDecision,
     askOwner: new AskOwner(deps),
@@ -315,13 +369,23 @@ export function createApplication(ports: ApplicationPorts): Application {
       liveRuns,
       ...(ports.hostConfigured === undefined ? {} : { hostConfigured: ports.hostConfigured }),
     }),
+    proposeChecks: new ProposeChecks({
+      ...deps,
+      permissions: { request: requestPermission, await: awaitPermission },
+    }),
+    getPrStatus: new GetPrStatus({ uow, codeHost: ports.codeHost }),
     cancelTask: new CancelTask(deps),
     retryStage: new RetryStage(deps),
     setTaskTargetRepo: new SetTaskTargetRepo({ ...deps, repos: ports.repos }),
     holdTask: new HoldTask(deps),
     resumeTask: new ResumeTask(deps),
     setTaskModel: new SetTaskModel(deps),
-    archiveThread: new ArchiveThread(deps),
+    uploadAttachment: new UploadAttachment({ attachments, config }),
+    openAttachment: new OpenAttachment({ ...deps, attachments }),
+    sweepAttachments,
+    archiveThread: new ArchiveThread({ ...deps, sweepAttachments }),
+    deleteMessage: new DeleteMessage({ ...deps, attachments }),
+    deleteThread: new DeleteThread({ ...deps, artifacts, attachments }),
     sendNow: new SendNow(deps),
     remember: new Remember({ profile: ports.profile, clock }),
     forget: new Forget({ profile: ports.profile, logger: ports.logger }),
@@ -373,6 +437,11 @@ export function createApplication(ports: ApplicationPorts): Application {
     }),
     detectStalls: new DetectStalls({ ...deps, config }),
     postProgressUpdates: new PostProgressUpdates({ ...deps, config }),
+    notifyOwner: new NotifyOwner({
+      ...deps,
+      waiting: new TaskWaiting(notifiers.runs),
+      ...(ports.notifier === undefined ? {} : { notifier: ports.notifier }),
+    }),
     enforceTaskTimeouts: new EnforceTaskTimeouts({ ...deps, config, artifacts }),
     expireOrphanedPermissions,
     resumeAfterRestart: new ResumeAfterRestart({
@@ -380,14 +449,21 @@ export function createApplication(ports: ApplicationPorts): Application {
       liveRuns,
       orphanedPermissions: expireOrphanedPermissions,
     }),
-    getThreads: new GetThreads({ uow }),
-    getThread: new GetThread({ uow }),
+    getThreads: new GetThreads({ uow, repos: ports.repos }),
+    getThread: new GetThread({ uow, repos: ports.repos }),
     getTasks: new GetTasks({ uow, runs: notifiers.runs }),
     getTask: new GetTask({ uow, runs: notifiers.runs, config, artifacts }),
     getArtifact: new GetArtifact({ uow, artifacts }),
+    getExplain: new GetExplain({ uow, artifacts }),
     getSession: new GetSession({ uow, config, clock }),
     getRunEvents: new GetRunEvents({ uow }),
-    getOverview: new GetOverview({ uow, runs: notifiers.runs, config, clock }),
+    getOverview: new GetOverview({
+      uow,
+      runs: notifiers.runs,
+      config,
+      clock,
+      ...(ports.subscriptionPlan === undefined ? {} : { plan: ports.subscriptionPlan }),
+    }),
     getConfig: new GetConfig({
       uow,
       clock,
@@ -398,6 +474,9 @@ export function createApplication(ports: ApplicationPorts): Application {
     }),
     getConnections: new GetConnections({ checks: ports.connections, clock }),
     getUsage: new GetUsage({ uow, clock }),
+    taskStats: new GetTaskStats({ uow, clock }),
+    periodStats: new GetPeriodStats({ uow, clock }),
+    getModels: new GetModels({ uow }),
     listCapabilities: new ListCapabilities({ catalog: ports.capabilities }),
     getOwnerCapability: new GetOwnerCapability(capabilityDeps),
     saveOwnerCapability: new SaveOwnerCapability(capabilityDeps),

@@ -130,6 +130,16 @@ describe('waitingFor', () => {
     expect(waitingFor(stage('PR Open'), { ...idle, ciGreen: true })).toBe('review');
   });
 
+  it('is owner for a working stage that no run carries on and nothing queued', () => {
+    for (const s of ['Context', 'Implementing', 'Reviewing', 'Fixing'] as const) {
+      expect(waitingFor(stage(s), { ...idle, noLiveRun: true })).toBe('owner');
+    }
+    expect(waitingFor(stage('Implementing'), { ...idle, noLiveRun: false })).toBe('—');
+    expect(waitingFor(stage('Implementing'), { queued: true, pendingOwnerCard: false, noLiveRun: true })).toBe(
+      'worker slot',
+    );
+  });
+
   it('is — for working stages and terminal stages, even with stale flags', () => {
     expect(waitingFor(stage('Implementing'), idle)).toBe('—');
     expect(waitingFor(stage('Fixing'), idle)).toBe('—');

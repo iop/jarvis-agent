@@ -1,4 +1,4 @@
-import type { TaskStage } from '@jarvis/shared';
+import type { TaskKind, TaskStage } from '@jarvis/shared';
 import styles from './StageBadge.module.css';
 
 interface StageLook {
@@ -30,10 +30,23 @@ const LOOKS: Record<TaskStage, StageLook> = {
  */
 const THINKING: StageLook = { symbol: '…', className: styles.thinking, terminal: false };
 
-export function StageBadge({ stage, working = false }: { stage: TaskStage; working?: boolean }) {
+/** docs/specs/research-tasks.md: the `Context` stage of a research task is the investigation itself. */
+export function stageLabel(stage: TaskStage, kind: TaskKind = 'build'): string {
+  return kind === 'research' && stage === 'Context' ? 'Researching' : stage;
+}
+
+export function StageBadge({
+  stage,
+  working = false,
+  kind = 'build',
+}: {
+  stage: TaskStage;
+  working?: boolean;
+  kind?: TaskKind;
+}) {
   const thinking = working && stage === 'PR Open';
   const look = thinking ? THINKING : LOOKS[stage];
-  const label = thinking ? 'Thinking' : stage;
+  const label = thinking ? 'Thinking' : stageLabel(stage, kind);
   const className = [styles.badge, look.className, look.terminal ? styles.terminal : '']
     .filter(Boolean)
     .join(' ');

@@ -17,11 +17,23 @@ const WORKER_STAGES: readonly TaskStage[] = [
 ];
 
 const RESTARTED = 'worker_restarted';
+const LEFT_IDLE = 'worker_left_idle';
+/**
+ * What gives a worker something new to do after its last run ended. `auto_continued` is the next run the
+ * scheduler had queued: the queue is in memory, so a restart before a slot was free would lose it.
+ */
+const NEW_WORK: readonly string[] = [
+  'stage_changed',
+  'owner_input',
+  'worker_input',
+  'auto_continued',
+];
 
 /**
  * ST-04, ST-05, NFR-04: run once when the engine starts. Runs the database still calls `running`
  * lost their process, so they become `interrupted`; permission requests nobody can answer are
- * denied; every task that was being worked on gets a worker again (its stored session is resumed);
+ * denied; every task that was being worked on gets a worker again (its stored session is resumed),
+ * except one whose worker had already ended its turn with nothing new to do;
  * threads with unprocessed owner messages get their dispatcher turn.
  *
  * Calling it again changes nothing and says nothing twice: only runs without a live process are
@@ -65,6 +77,32 @@ export class ResumeAfterRestart {
       for (const task of await tx.tasks.listActive()) {
         if (!WORKER_STAGES.includes(task.stage)) continue;
         const journal = await tx.journal.list(task.id);
+        // A worker that ended its turn on its own and got nothing new since was not cut off by this
+        // restart. Waking it only rewrites its whole context to hear "nothing to do": one such task
+        // cost about $2.90 on every deploy, seventeen times.
+        const lastRun = (await tx.runs.listByTask(task.id))
+          .filter((r) => r.role === 'worker')
+          .at(-1);
+        const endedAt = lastRun?.status === 'completed' ? lastRun.finishedAt : null;
+        if (
+          endedAt != null &&
+          !journal.some((e) => NEW_WORK.includes(e.type) && e.at > endedAt) &&
+          (await tx.messages.queuedWorkerInput(task.id)).length === 0
+        ) {
+          if (!journal.some((e) => e.type === LEFT_IDLE && e.at > endedAt)) {
+            await this.deps.writer.note(tx, task.id, LEFT_IDLE, 'system', { stage: task.stage });
+            const body: BodyOf<'system'> = {
+              text: `The worker of ${task.id} had stopped in ${task.stage} before the restart and was not started again. Retry the stage or write to it to continue.`,
+            };
+            await this.deps.messages.post(tx, outbox, {
+              threadId: task.threadId,
+              taskId: task.id,
+              kind: 'system',
+              body,
+            });
+          }
+          continue;
+        }
         if (journal.at(-1)?.type !== RESTARTED) {
           await this.deps.writer.note(tx, task.id, RESTARTED, 'system', { stage: task.stage });
           const body: BodyOf<'system'> = { text: `Worker restarted from stage ${task.stage}` };

@@ -1,0 +1,21 @@
+.zone {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.overlay {
+  position: absolute;
+  inset: var(--space-2);
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-1);
+  pointer-events: none;
+  background: color-mix(in srgb, var(--surface-input) 88%, transparent);
+  border: 2px dashed var(--color-line-3);
+  border-radius: var(--radius-window);
+}

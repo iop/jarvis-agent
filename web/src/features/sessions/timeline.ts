@@ -21,7 +21,7 @@ export type TimelineItem =
       name: string;
       input: Record<string, unknown> | null;
       result: ToolResultEvent | null;
-      /** Subagent name when this call is a `Task` spawn. */
+      /** Subagent name when this call starts one. */
       subagent: string | null;
       children: TimelineItem[];
     }
@@ -60,6 +60,8 @@ interface Base {
 }
 
 const MAX_HAYSTACK = 40_000;
+/** The CLI renamed `Task` to `Agent`; older runs keep the old name. */
+const SUBAGENT_TOOLS: readonly string[] = ['Agent', 'Task'];
 
 function clip(text: string): string {
   return (text.length > MAX_HAYSTACK ? text.slice(0, MAX_HAYSTACK) : text).toLowerCase();
@@ -130,7 +132,7 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineItem[] {
           // A result arrived before its call (out-of-order delivery): complete the stub.
           existing.item.name = name;
           existing.item.input = input;
-          existing.item.subagent = name === 'Task' ? subagentName(input) : null;
+          existing.item.subagent = SUBAGENT_TOOLS.includes(name) ? subagentName(input) : null;
           existing.item.base = {
             ...existing.item.base,
             haystack: clip(`${name} ${stringify(input)}`),
@@ -144,7 +146,7 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineItem[] {
           name,
           input,
           result: null,
-          subagent: name === 'Task' ? subagentName(input) : null,
+          subagent: SUBAGENT_TOOLS.includes(name) ? subagentName(input) : null,
           children: [],
         };
         const draft: Draft = { item, ownFilters: ['tools'], ownErrors: 0 };

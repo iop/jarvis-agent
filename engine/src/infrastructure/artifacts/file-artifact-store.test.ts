@@ -47,6 +47,15 @@ describe('FileArtifactStore', () => {
     });
   });
 
+  it('reads the visual page, and says null while there is none (ADR-0033)', async () => {
+    expect(await store.readExplain('T-1')).toBeNull();
+    writeFileSync(join(store.dirFor('T-1'), 'explain.html'), '<html>page</html>');
+    const page = await store.readExplain('T-1');
+    expect(page?.html).toBe('<html>page</html>');
+    expect(Number.isNaN(Date.parse(page?.updatedAt ?? ''))).toBe(false);
+    expect((await store.list('T-1')).map((a) => a.name)).not.toContain('explain.html');
+  });
+
   it('lists all five names with exists', async () => {
     writeFileSync(join(store.dirFor('T-1'), 'context.md'), 'c');
     const all = await store.list('T-1');

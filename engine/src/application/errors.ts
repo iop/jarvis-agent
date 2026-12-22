@@ -26,3 +26,20 @@ export class InvalidInputError extends Error {
     this.name = 'InvalidInputError';
   }
 }
+
+/**
+ * A worker or dispatcher run cannot start for a reason a retry will not change: the repository
+ * cannot be resolved or cloned, clone-on-demand is not set up, a credential is missing. Adapters
+ * throw it; the scheduler stops trying, fails the task and tells the owner once what to fix.
+ * Any other start error is treated as transient.
+ */
+export class NonRetryableStartError extends Error {
+  /** What the owner changes before pressing Retry, e.g. "configure clone-on-demand". */
+  readonly fix: string;
+
+  constructor(message: string, fix: string) {
+    super(message);
+    this.name = 'NonRetryableStartError';
+    this.fix = fix;
+  }
+}

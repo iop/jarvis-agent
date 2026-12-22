@@ -1,8 +1,11 @@
 import {
+  ciState,
   recordCiFailure,
   recordReviewRound,
+  STAGE_CHANGED,
   type CodeHostChange,
   type PullRequestDiff,
+  type PullRequestSnapshot,
   type Task,
 } from '../../domain/index.js';
 import type { BodyOf } from '../conversation/message-bodies.js';
@@ -31,6 +34,12 @@ export interface CodeHostChangeResult {
   /** Flaky CI: the host must run the failed checks again, after the transaction committed. */
   readonly rerun: { readonly prNumber: number; readonly headSha: string } | null;
 }
+
+/**
+ * Journal row: the task left `PR Open` only because CI is red on `headSha`. When that commit turns
+ * green later (someone re-ran the job, a broken secret was replaced) there is nothing left to fix.
+ */
+const WAITS_ON_CI = 'waits_on_ci';
 
 type Fix = { readonly cause: 'ci_failed' | 'review_comment'; readonly text: string };
 
@@ -63,15 +72,19 @@ export class HandleCodeHostChange {
     const ci = diff.changes.find((c) => c.type === 'ci_completed');
     if (ci !== undefined) {
       const sha = shortSha(ci.headSha);
+      const failed = summary.checks.filter((c) => c.status === 'failed');
       await this.deps.writer.note(tx, task.id, 'ci_completed', 'system', {
         headSha: ci.headSha,
         conclusion: ci.conclusion,
+        // T-32: which checks failed, for the run statistics (ADR-0034).
+        ...(ci.conclusion === 'success'
+          ? {}
+          : { failedChecks: failed.slice(0, 20).map((c) => c.name) }),
       });
       if (ci.conclusion === 'success') {
         await say(`CI passed on ${sha} (${summary.checks.length} checks).`);
         lastGreen = { headSha: ci.headSha, checkNames: summary.checks.map((c) => c.name) };
       } else {
-        const failed = summary.checks.filter((c) => c.status === 'failed');
         await say(`CI failed on ${sha}: ${names(failed)}.`);
         const flaky =
           lastGreen?.headSha === ci.headSha &&
@@ -149,6 +162,10 @@ export class HandleCodeHostChange {
       }
     }
 
+    const leaves = blocks.length > 0 || fixes.length > 0;
+    if (leaves && ci?.conclusion === 'failure' && feedback.length === 0) {
+      await this.deps.writer.note(tx, task.id, WAITS_ON_CI, 'system', { headSha: ci.headSha });
+    }
     if (blocks.length > 0) {
       await this.block(tx, outbox, task, blocks.join('; '));
     } else if (fixes.length > 0) {
@@ -223,6 +240,101 @@ export class HandleCodeHostChange {
     });
     outbox.deliverToWorker(fixing.id);
     outbox.requestWorkerRun(fixing.id, 'resume');
+  }
+
+  /** `Fixing` or `Blocked` over an open PR with no worker running: only the outside world moves it on. */
+  async isParked(tx: Repositories, task: Task): Promise<boolean> {
+    const stage = task.stage === 'Blocked' ? task.resumeStage : task.stage;
+    if (stage !== 'Fixing' && stage !== 'PR Open') return false;
+    if ((await tx.runs.listRunning()).some((run) => run.taskId === task.id)) return false;
+    // What the owner wrote is for the worker to read, whatever CI says.
+    return (await tx.messages.queuedWorkerInput(task.id)).every((m) => m.body['source'] === 'ci');
+  }
+
+  /** The task waits only for CI of this commit, and that CI has passed since. */
+  async waitIsOver(tx: Repositories, task: Task, snapshot: PullRequestSnapshot): Promise<boolean> {
+    if (ciState(snapshot) !== 'passed') return false;
+    const journal = await tx.journal.list(task.id);
+    const back = journal.findLastIndex(
+      (e) => e.type === STAGE_CHANGED && e.data['to'] === 'PR Open',
+    );
+    const waits = journal.findLastIndex(
+      (e, i) => i > back && e.type === WAITS_ON_CI && e.data['headSha'] === snapshot.headSha,
+    );
+    // The owner has said something since: the task may be about more than CI now.
+    return waits >= 0 && !journal.slice(waits).some((e) => e.type === 'owner_input');
+  }
+
+  /** Takes a parked task back to `PR Open`, where the same tick judges the PR as usual. */
+  async returnToPrOpen(
+    tx: Repositories,
+    outbox: Outbox,
+    task: Task,
+    why: 'ci_passed' | 'pr_ended',
+  ): Promise<Task> {
+    const answer =
+      why === 'ci_passed'
+        ? 'No answer needed: CI has passed on this commit since.'
+        : 'No answer needed: the pull request is merged or closed.';
+    for (const card of await tx.messages.openCards(task.id)) {
+      if (card.kind === 'question') {
+        await this.deps.messages.answer(tx, outbox, card, { text: answer }, task);
+      }
+    }
+    for (const input of await tx.messages.queuedWorkerInput(task.id)) {
+      await this.deps.messages.replace(tx, outbox, {
+        ...input,
+        body: { ...input.body, delivery: 'delivered' },
+      });
+    }
+    let current = task;
+    if (current.stage === 'Blocked' && current.resumeStage !== null) {
+      current = await this.deps.writer.move(tx, outbox, current, current.resumeStage, {
+        cause: 'ci_recovered',
+      });
+    }
+    if (current.stage === 'Fixing') {
+      current = await this.deps.writer.move(tx, outbox, current, 'PR Open', {
+        cause: 'ci_recovered',
+      });
+    }
+    // A run still waiting for a slot would find nothing to fix.
+    outbox.stopTaskRuns(task.id);
+    return current;
+  }
+
+  /** The owner merged or closed the pull request: the task is over, whatever CI and review say. */
+  async pullRequestEnded(
+    tx: Repositories,
+    outbox: Outbox,
+    task: Task,
+    state: 'merged' | 'closed',
+  ): Promise<void> {
+    const merged = state === 'merged';
+    const ended = await this.deps.writer.move(tx, outbox, task, merged ? 'Done' : 'Cancelled', {
+      cause: merged ? 'pr_merged' : 'pr_closed',
+    });
+    const number = ended.pr?.number ?? '?';
+    if (merged) {
+      const body: BodyOf<'result'> = {
+        taskId: ended.id,
+        summary: `PR #${number} was merged. The task is done.`,
+        prUrl: ended.pr?.url ?? null,
+      };
+      await this.deps.messages.post(tx, outbox, {
+        threadId: ended.threadId,
+        taskId: ended.id,
+        kind: 'result',
+        body,
+      });
+    } else {
+      await this.say(
+        tx,
+        outbox,
+        ended,
+        `PR #${number} was closed without a merge. The task is cancelled.`,
+      );
+    }
   }
 
   /** CI-08: green and approved. Jarvis never merges. */

@@ -3,6 +3,7 @@ import { isActive, isStalled, toMs, type Run, type Task } from '../../domain/ind
 import type { Clock } from '../ports/clock.js';
 import type { ConfigProvider } from '../ports/config-provider.js';
 import type { QueuedWorkerRun, RunCoordinator } from '../ports/run-coordinator.js';
+import type { SubscriptionPlanSource } from '../ports/subscription-plan-source.js';
 import type { UnitOfWork } from '../ports/unit-of-work.js';
 import { usageWindowStart } from '../runs/usage-window.js';
 import { describeJournalEvent } from './journal-text.js';
@@ -32,6 +33,8 @@ export class GetOverview {
       readonly runs: RunCoordinator;
       readonly config: ConfigProvider;
       readonly clock: Clock;
+      /** Left out in tests: the plan is then unknown. */
+      readonly plan?: SubscriptionPlanSource;
     },
   ) {}
 
@@ -55,6 +58,10 @@ export class GetOverview {
         withCards: new Set(await tx.messages.threadsWithOpenCards()),
         watches: await tx.watches.listActive(),
         recent: await tx.journal.recent(RECENT_EVENTS),
+        subscription: await tx.subscriptionLimits.get(),
+        archived: new Set(
+          (await tx.threads.list()).filter((t) => t.archivedAt !== null).map((t) => t.id),
+        ),
       };
     });
     const tasks = new Map(data.tasks.map((task) => [task.id, task]));
@@ -77,6 +84,7 @@ export class GetOverview {
                 : 'busy',
             taskId: task.id,
             title: task.title,
+            kind: task.kind,
             stage: task.stage,
             action: activity(run),
             startedAt: run.startedAt,
@@ -103,6 +111,8 @@ export class GetOverview {
 
     return {
       usage: usageOf(data.spent, limits, now),
+      subscription: data.subscription,
+      plan: (await this.deps.plan?.current()) ?? null,
       dispatcher: this.dispatcher(data, activity),
       workers: [...workers, ...free],
       queue: queue.map((entry, index) => ({
@@ -131,7 +141,8 @@ export class GetOverview {
           },
         ];
       }),
-      waitingForOwner: needingOwner.size,
+      // An archived thread is out of the sidebar, so it is out of this count too.
+      waitingForOwner: [...needingOwner].filter((id) => !data.archived.has(id)).length,
       prsOpen: data.tasks.filter((task) => isActive(task) && task.pr !== null).length,
       events: data.recent.map((entry) => {
         const { text, group } = describeJournalEvent(entry);

@@ -6,10 +6,14 @@ import type {
   ArtifactBlob,
   ArtifactFile,
   ArtifactStore,
+  ExplainPage,
 } from '../../application/ports/artifact-store.js';
 import { InvalidInputError, NotFoundError } from '../../application/errors.js';
 
 const TASK_ID = /^T-\d+$/;
+
+/** ADR-0033: not one of the five SDD artifact names, so the artifact routes never list or serve it. */
+const EXPLAIN_FILE = 'explain.html';
 
 /** ADR-0014: what GitHub renders inline in a PR body. */
 const IMAGE_TYPES: Readonly<Record<string, string>> = {
@@ -37,6 +41,11 @@ export class FileArtifactStore implements ArtifactStore {
     return dir;
   }
 
+  async remove(taskId: string): Promise<void> {
+    if (!TASK_ID.test(taskId)) throw new Error(`Invalid task id: ${JSON.stringify(taskId)}`);
+    await rm(join(this.tasksDir, taskId), { recursive: true, force: true });
+  }
+
   async read(taskId: string, name: ArtifactName): Promise<ArtifactFile> {
     const known = ArtifactNameSchema.parse(name);
     const file = join(this.dirFor(taskId), known);
@@ -47,6 +56,17 @@ export class FileArtifactStore implements ArtifactStore {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         return { name: known, exists: false, content: null, updatedAt: null };
       }
+      throw error;
+    }
+  }
+
+  async readExplain(taskId: string): Promise<ExplainPage | null> {
+    const file = join(this.dirFor(taskId), EXPLAIN_FILE);
+    try {
+      const [html, info] = await Promise.all([readFile(file, 'utf8'), stat(file)]);
+      return { html, updatedAt: info.mtime.toISOString() };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw error;
     }
   }

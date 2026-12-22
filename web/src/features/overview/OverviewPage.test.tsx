@@ -11,6 +11,7 @@ const busy = (patch: Record<string, unknown> = {}) => ({
   state: 'busy' as const,
   taskId: 'T-12',
   title: 'Add login page',
+  kind: 'build' as const,
   stage: 'Implementing' as const,
   action: 'Edit src/login.tsx',
   startedAt: new Date(Date.now() - 125_000).toISOString(),
@@ -158,5 +159,48 @@ describe('OverviewPage', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
     renderWithProviders(<OverviewPage />);
     expect(await screen.findByText('Engine offline')).toBeInTheDocument();
+  });
+
+  it('says what is waiting in words, not only in tint (GR-14)', async () => {
+    render(overview({ waitingForOwner: 3 }));
+    const kpis = await screen.findByRole('list', { name: 'Key figures' });
+    const item = within(kpis).getByText('Waiting for you').closest('li');
+    expect(item).toHaveTextContent('Waiting for you');
+    expect(item).toHaveTextContent('3');
+  });
+
+  it('gives each active worker a progress bar with state text for its stage', async () => {
+    render(overview({ workers: [busy({ stage: 'Verifying' }), { state: 'free' }] }));
+    const worker = await screen.findByRole('article', { name: 'Worker 1' });
+    const items = within(within(worker).getByRole('list', { name: 'Task progress' })).getAllByRole(
+      'listitem',
+    );
+    expect(items.map((item) => item.textContent)).toEqual([
+      '✓Context (done)',
+      '✓Spec (done)',
+      '✓Plan (done)',
+      '✓Impl (done)',
+      '●Verify (in progress)',
+      '○Review (not started)',
+      '○PR (not started)',
+    ]);
+    expect(within(worker).getByText('4 of 7 stages done.')).toBeInTheDocument();
+  });
+
+  it('shows no progress bar on a free worker', async () => {
+    render(overview({ workers: [{ state: 'free' }] }));
+    const worker = await screen.findByRole('article', { name: 'Worker 1' });
+    expect(within(worker).queryByRole('list', { name: 'Task progress' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the Queue, Watching and Event log regions with their empty copy', async () => {
+    render(overview());
+    expect(await screen.findByRole('region', { name: 'Queue' })).toHaveTextContent(
+      'Nothing is waiting for a free worker.',
+    );
+    expect(screen.getByRole('region', { name: 'Watching' })).toHaveTextContent(
+      'No open PRs are being watched.',
+    );
+    expect(screen.getByRole('region', { name: 'Event log' })).toHaveTextContent('No events match.');
   });
 });

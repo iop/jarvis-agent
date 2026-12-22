@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-08
-decision-makers: ["Ivan Lapa"]  # owner: "secrets only in Infisical; env only as the local fallback; a real Postgres password, stored in Infisical" (2026-11-08); drafted by Claude
+decision-makers: ["owner"]  # owner: "secrets only in Infisical; env only as the local fallback; a real Postgres password, stored in Infisical" (2026-11-08); drafted by Claude
 scope: [".env.example", "compose.yaml", "scripts/with-secrets.sh", "deploy/systemd/**", "engine/src/infrastructure/config/**", "docs/architecture/deployment.md"]
 supersedes: []  # consolidates the former 0007 and 0016 (pre-renumbering; see git history)
 superseded-by: []
@@ -48,7 +48,7 @@ carries a secret value — compose and systemd reference variables, never litera
   an `ANTHROPIC_API_KEY`; `GITHUB_TOKEN` is the bot's fine-grained PAT scoped to the allowed repos;
   `NOTION_TOKEN` and the Google Drive OAuth triplet feed the connector MCP servers; `POSTGRES_PASSWORD`
   / `DATABASE_URL` / `DATABASE_URL_TEST` for the database; `HEARTBEAT_URL` and
-  `OTEL_EXPORTER_OTLP_HEADERS` for observability (ADR-0016); `SLACK_BOT_TOKEN` / `SLACK_APP_TOKEN` in
+  `OTEL_EXPORTER_OTLP_HEADERS` for observability (ADR-0016); `NTFY_URL` for pushes to the owner (ADR-0035); `SLACK_BOT_TOKEN` / `SLACK_APP_TOKEN` in
   iteration 2.
 - **Child processes** keep the long-standing guarantees: secrets are read only in
   `engine/src/infrastructure/config/**`, redacted in logs, and children receive an allow-listed

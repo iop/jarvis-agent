@@ -106,11 +106,15 @@ function TasksTable({ tasks }: { tasks: TaskDto[] }) {
               <td className={table.mono}>
                 <Link to={`/tasks/${task.id}`}>{task.id}</Link>
               </td>
-              <td>{task.title}</td>
               <td>
-                <StageBadge stage={task.stage} working={task.working} />
+                <span className={table.clamp} title={task.title}>
+                  {task.title}
+                </span>
               </td>
-              <td>{task.waitingFor}</td>
+              <td>
+                <StageBadge stage={task.stage} working={task.working} kind={task.kind} />
+              </td>
+              <td className={table.nowrap}>{task.waitingFor}</td>
               <td className={table.mono}>{task.branch}</td>
               <td>
                 {task.prUrl !== null && task.prNumber !== null ? (
@@ -125,7 +129,7 @@ function TasksTable({ tasks }: { tasks: TaskDto[] }) {
               <td className={table.numeric}>{task.runCount}</td>
               <td className={table.numeric}>{formatTokenCount(task.tokens)}</td>
               <td className={table.numeric}>{formatUsd(task.costUsd)}</td>
-              <td>
+              <td className={table.nowrap}>
                 <RelativeTime at={task.updatedAt} />
               </td>
             </tr>

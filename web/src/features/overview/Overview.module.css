@@ -1,19 +1,19 @@
+/* Overview (GR-14): KPI tiles, worker cards with the segment bar, Queue & watching, Events. */
 .page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  padding: var(--space-6) var(--page-pad) var(--space-7);
+  composes: page from '../../components/Page.module.css';
+}
+
+.head {
+  display: contents;
 }
 
 .title {
-  margin: 0;
-  font-size: var(--font-size-xl);
-  font-weight: 650;
+  composes: title from '../../components/Page.module.css';
 }
 
 .kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
   gap: var(--space-3);
   margin: 0;
   padding: 0;
@@ -22,13 +22,10 @@
 
 .kpi,
 .card {
-  padding: var(--space-5);
-  background: var(--color-surface);
-  background-image: var(--glass-highlight);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--surface-hover);
+  border-radius: var(--radius-card);
 }
 
 .card {
@@ -40,7 +37,13 @@
 .kpi {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
+}
+
+/* The one tile that asks for the owner: the waiting tint and line; the label says it in words. */
+.kpiWaiting {
+  background: var(--surface-card-warn);
+  border: 1px solid var(--color-line-warn);
 }
 
 @media (min-width: 72rem) {
@@ -53,32 +56,22 @@
   order: -1;
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  letter-spacing: var(--letter-spacing-caps);
-  text-transform: uppercase;
 }
 
 .kpiValue {
-  font-size: 1.5rem;
-  font-weight: 600;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
-  line-height: 1.2;
+  line-height: 1.3;
+  color: var(--color-text-strong);
 }
 
 .section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  composes: section from '../../components/Page.module.css';
 }
 
 .sectionTitle {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--letter-spacing-caps);
-  text-transform: uppercase;
+  composes: sectionTitle from '../../components/Page.module.css';
 }
 
 .cards {
@@ -87,9 +80,15 @@
   gap: var(--space-3);
 }
 
+.card p {
+  margin: 0;
+}
+
 .cardTitle {
   margin: 0;
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
 }
 
 .row {
@@ -106,38 +105,61 @@
 
 .mono {
   font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
 }
 
+/* An empty section: one quiet line in a dashed card, not floating text. */
+.empty {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  border: 1px dashed var(--color-line-2);
+  border-radius: var(--radius-card);
+}
+
+/* Paused, stalled, waiting: a status word with its symbol, on the waiting tint. */
 .marker {
+  margin: 0;
   padding: 0 var(--space-2);
-  color: var(--color-warning);
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning);
+  color: var(--color-wait);
+  background: var(--tint-wait);
+  border: 1px solid var(--color-wait);
   border-radius: var(--radius-pill);
   font-size: var(--font-size-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Queue and Watching sit side by side on wide screens, stacked below. */
+.queueWatching {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6) var(--space-4);
+}
+
+@media (min-width: 80rem) {
+  .queueWatching {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  }
+}
+
+.tableWrap {
+  overflow-x: auto;
+  border-block: 1px solid var(--color-line);
 }
 
 .table {
   width: 100%;
-  overflow: hidden;
+  font-size: var(--font-size-sm);
   border-collapse: separate;
   border-spacing: 0;
-  background: var(--color-surface);
-  background-image: var(--glass-highlight);
-  backdrop-filter: var(--glass-blur);
-  box-shadow: var(--shadow-card);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
 }
 
 .table th {
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--letter-spacing-caps);
-  text-transform: uppercase;
-  background: var(--color-surface-raised);
 }
 
 .table tr:last-child td {
@@ -146,9 +168,10 @@
 
 .table th,
 .table td {
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
   text-align: left;
-  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
+  border-bottom: 1px solid var(--color-line);
 }
 
 .filters {
@@ -158,24 +181,90 @@
   align-items: center;
 }
 
+.filter {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.filterLabel {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.filters select {
+  height: 2rem;
+  padding: 0 var(--space-3);
+  color: var(--color-text-1);
+  font-size: var(--font-size-sm);
+  background: var(--surface-hover);
+  border: 1px solid var(--color-line-2);
+  border-radius: var(--radius-control);
+  transition: background-color var(--duration-base) var(--ease-out);
+}
+
+.filters select:hover {
+  background: var(--surface-chip);
+}
+
+/* The event feed: one hairline list, mono for the type and the task ID, aligned in columns. */
 .log {
   margin: 0;
   padding: 0;
   list-style: none;
+  border-block-start: 1px solid var(--color-line);
 }
 
 .log li {
-  display: flex;
+  display: grid;
+  grid-template-columns: 7rem 4.5rem 4rem minmax(0, 1fr);
   gap: var(--space-3);
-  padding: var(--space-1) 0;
-  border-bottom: 1px solid var(--color-border);
+  align-items: baseline;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+  font-size: var(--font-size-sm);
+}
+
+.log li > :first-child,
+.log li .mono {
+  color: var(--color-text-muted);
+}
+
+.log li:last-child {
+  border-bottom: 0;
+}
+
+.eventText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 47.9375rem) {
+  .log li {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+
+  .eventText {
+    grid-column: 1 / -1;
+  }
 }
 
 .button {
-  padding: var(--space-1) var(--space-3);
-  color: var(--color-text);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  height: 2rem;
+  padding: 0 var(--space-3);
+  color: var(--color-text-1);
+  font-size: var(--font-size-sm);
+  background: transparent;
+  border: 1px solid var(--color-line-3);
+  border-radius: var(--radius-control);
   cursor: pointer;
+  transition: background-color var(--duration-base) var(--ease-out);
+}
+
+.button:hover {
+  background: var(--surface-hover);
+}
+
+.kpiWaiting .kpiLabel {
+  color: var(--color-wait);
 }

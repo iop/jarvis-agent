@@ -62,7 +62,8 @@ describe('TaskDetailPage', () => {
     expect(within(timeline).getAllByRole('listitem')).toHaveLength(5);
     expect(within(timeline).getByText('again (×2)')).toBeInTheDocument();
 
-    // artifacts
+    // artifacts: one section shows at a time
+    await userEvent.click(screen.getByRole('link', { name: /Spec & artifacts/ }));
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'context.md',
       'spec.md',
@@ -73,6 +74,7 @@ describe('TaskDetailPage', () => {
     expect(await screen.findByRole('heading', { name: 'Context' })).toBeInTheDocument();
 
     // PR · CI · Review
+    await userEvent.click(screen.getByRole('link', { name: /PR · CI · Review/ }));
     const pr = screen.getByRole('region', { name: 'PR · CI · Review' });
     expect(within(pr).getByText('abcdef1')).toBeInTheDocument();
     expect(within(pr).getByText('Review: Changes requested')).toBeInTheDocument();
@@ -88,15 +90,19 @@ describe('TaskDetailPage', () => {
     expect(within(pr).getByText('ignored')).toBeInTheDocument();
 
     // runs
+    await userEvent.click(screen.getByRole('link', { name: /Runs & tokens/ }));
     const runs = screen.getByRole('region', { name: 'Runs' });
     expect(within(runs).getByText(/limit reached/)).toBeInTheDocument();
     expect(within(runs).getAllByRole('link', { name: 'worker' })[0]).toHaveAttribute(
       'href',
       '/sessions/ses-1?run=run-1',
     );
-    expect(within(runs).getByRole('columnheader', { name: 'Notional $' })).toBeInTheDocument();
+    const runsTable = within(runs).getByRole('table', { name: 'Runs and tokens' });
+    expect(within(runsTable).getByRole('columnheader', { name: 'Cache read' })).toBeInTheDocument();
+    expect(within(runs).getByRole('table', { name: 'Tokens by agent' })).toBeInTheDocument();
 
     // journal, chronological, with the owner mark
+    await userEvent.click(screen.getByRole('link', { name: /Journal/ }));
     const journal = screen.getByRole('list', { name: 'Task journal' });
     const entries = within(journal).getAllByRole('listitem');
     expect(entries[0]).toHaveTextContent('Entered Context');
@@ -106,13 +112,17 @@ describe('TaskDetailPage', () => {
   });
 
   it('renders a table in an artifact and the empty state of a missing file', async () => {
-    renderDetail({
-      'GET /api/tasks/T-12': taskDetail(),
-      'GET /api/tasks/T-12/artifacts/context.md': { ...specArtifact(''), name: 'context.md' },
-      'GET /api/tasks/T-12/artifacts/spec.md': specArtifact(
-        '| Req | Status |\n| --- | --- |\n| R-1 | open |',
-      ),
-    });
+    renderDetail(
+      {
+        'GET /api/tasks/T-12': taskDetail(),
+        'GET /api/tasks/T-12/artifacts/context.md': { ...specArtifact(''), name: 'context.md' },
+        'GET /api/tasks/T-12/artifacts/spec.md': specArtifact(
+          '| Req | Status |\n| --- | --- |\n| R-1 | open |',
+        ),
+      },
+      'T-12',
+      '#task-artifacts',
+    );
     await screen.findByRole('tab', { name: 'spec.md' });
     await userEvent.click(screen.getByRole('tab', { name: 'spec.md' }));
     expect(await screen.findByRole('cell', { name: 'R-1' })).toBeInTheDocument();
@@ -124,13 +134,17 @@ describe('TaskDetailPage', () => {
 
   it('marks an artifact that changed while it is open', async () => {
     let content = 'first version';
-    const { queryClient } = renderDetail({
-      'GET /api/tasks/T-12': taskDetail(),
-      'GET /api/tasks/T-12/artifacts/context.md': () => ({
-        ...specArtifact(content),
-        name: 'context.md',
-      }),
-    });
+    const { queryClient } = renderDetail(
+      {
+        'GET /api/tasks/T-12': taskDetail(),
+        'GET /api/tasks/T-12/artifacts/context.md': () => ({
+          ...specArtifact(content),
+          name: 'context.md',
+        }),
+      },
+      'T-12',
+      '#task-artifacts',
+    );
     expect(await screen.findByText('first version')).toBeInTheDocument();
     expect(screen.queryByText('Updated just now')).not.toBeInTheDocument();
 
@@ -141,13 +155,17 @@ describe('TaskDetailPage', () => {
   });
 
   it('shows an error inside the artifact block only', async () => {
-    renderDetail({
-      'GET /api/tasks/T-12': taskDetail(),
-      'GET /api/tasks/T-12/artifacts/context.md': {
-        status: 500,
-        body: { code: 'boom', message: 'Disk gone' },
+    renderDetail(
+      {
+        'GET /api/tasks/T-12': taskDetail(),
+        'GET /api/tasks/T-12/artifacts/context.md': {
+          status: 500,
+          body: { code: 'boom', message: 'Disk gone' },
+        },
       },
-    });
+      'T-12',
+      '#task-artifacts',
+    );
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Could not load context.md');
     expect(screen.getByRole('heading', { name: 'Add the export page' })).toBeInTheDocument();
@@ -274,5 +292,40 @@ describe('TaskDetailPage', () => {
     renderDetail({}, 'T-404');
     expect(await screen.findByRole('heading', { name: 'Task not found' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to Tasks' })).toHaveAttribute('href', '/tasks');
+  });
+
+  it('shows a research task with Researching, its report and no PR, spec or checks (RT-16)', async () => {
+    renderDetail({
+      'GET /api/tasks/T-12': taskDetail({
+        kind: 'research',
+        stage: 'Context',
+        branch: '',
+        prNumber: null,
+        prUrl: null,
+        pullRequest: null,
+        stages: [
+          {
+            stage: 'Intake',
+            enteredAt: '2026-10-26T10:00:00.000Z',
+            exitedAt: '2026-10-26T10:01:00.000Z',
+            reason: null,
+          },
+          { stage: 'Context', enteredAt: '2026-10-26T10:01:00.000Z', exitedAt: null, reason: null },
+        ],
+      }),
+    });
+
+    await screen.findByRole('heading', { name: 'Add the export page', level: 1 });
+    const timeline = screen.getByRole('list', { name: 'Stage timeline' });
+    expect(within(timeline).getByText('Researching')).toBeInTheDocument();
+    expect(within(timeline).queryByText('Context')).not.toBeInTheDocument();
+    expect(screen.getByText('Research')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: 'Report & artifacts' }));
+    expect(screen.getByRole('tab', { name: 'result.md' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'spec.md' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'plan.md' })).not.toBeInTheDocument();
+    expect(screen.queryByText('PR · CI · Review')).not.toBeInTheDocument();
+    expect(screen.queryByText('Branch')).not.toBeInTheDocument();
+    expect(screen.queryByText(/spec approval|approve the spec/i)).not.toBeInTheDocument();
   });
 });

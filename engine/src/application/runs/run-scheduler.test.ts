@@ -1,5 +1,7 @@
 import { JarvisConfigSchema } from '@jarvis/shared';
+import type { TaskStage } from '@jarvis/shared';
 import { describe, expect, it } from 'vitest';
+import { NonRetryableStartError } from '../errors.js';
 import {
   buildTestApp,
   createTaskInNewThread,
@@ -8,7 +10,10 @@ import {
 } from '../testing/index.js';
 
 function configWith(limits: Record<string, number>) {
-  return JarvisConfigSchema.parse({ repo: { path: '/jarvis/repo' }, limits });
+  return JarvisConfigSchema.parse({
+    repo: { path: '/jarvis/repo' },
+    limits: { autoContinueRuns: 0, ...limits },
+  });
 }
 
 const app = (): TestApp => buildTestApp({ realRuns: true });
@@ -396,5 +401,318 @@ describe('RunScheduler dispatcher turns (DSP-04)', () => {
     await a.postOwnerMessage.execute({ threadId: posted.threadId, text: 'two' });
 
     expect(a.runner.processes[1]?.spec.resumeSessionId).toBe('claude-d1');
+  });
+});
+
+describe('RunScheduler start failures', () => {
+  const seeded = async (a: TestApp) => {
+    const { task } = await a.seed.task({ stage: 'Context' });
+    return { taskId: task.id, thread: { id: task.threadId } };
+  };
+
+  const noClone = () =>
+    new NonRetryableStartError(
+      'task targets "o/r" but clone-on-demand is not configured',
+      'set up clone-on-demand',
+    );
+
+  it('fails the task once on a start no retry can fix, says what to fix and stops scheduling it', async () => {
+    const a = app();
+    a.worktrees.failNext(noClone(), 10);
+
+    const { taskId, thread } = await seeded(a);
+    await a.scheduler.requestWorkerRun(taskId, 'resume');
+    await a.scheduler.requestWorkerRun(taskId, 'resume');
+    await a.scheduler.resumeQueued();
+
+    expect(a.task(taskId).stage).toBe('Failed');
+    expect(a.task(taskId).reason).toContain('clone-on-demand is not configured');
+    expect(await a.scheduler.isQueued(taskId)).toBe(false);
+    expect(systemTexts(a, thread.id).filter((t) => t.startsWith('Could not start'))).toEqual([
+      'Could not start the run: task targets "o/r" but clone-on-demand is not configured. Fix: set up clone-on-demand, then press Retry.',
+    ]);
+    expect(a.runner.processes).toHaveLength(0);
+  });
+
+  it('starts again on the owner Retry once the cause is fixed', async () => {
+    const a = app();
+    a.worktrees.failNext(noClone());
+    const { taskId } = await seeded(a);
+    await a.scheduler.requestWorkerRun(taskId);
+    expect(a.task(taskId).stage).toBe('Failed');
+
+    await a.retryStage.execute(taskId);
+
+    expect(a.runner.processes.map((p) => p.spec.taskId)).toEqual([taskId]);
+    expect(a.task(taskId).stage).toBe('Context');
+  });
+
+  it('hands a message queued for the worker to the dispatcher when the worker cannot start', async () => {
+    const a = app();
+    a.worktrees.failNext(noClone());
+    const { task } = await a.seed.task({ stage: 'Context' });
+    const thread = { id: task.threadId };
+    const taskId = task.id;
+    await a.postOwnerMessage.execute({ threadId: thread.id, text: 'hello worker' });
+
+    expect(a.task(taskId).stage).toBe('Failed');
+    const queuedForWorker = a
+      .messagesOf(thread.id)
+      .filter((m) => m.kind === 'owner' && m.body.delivery === 'queued' && m.taskId === taskId);
+    expect(queuedForWorker).toHaveLength(0);
+    const sent = a.messagesOf(thread.id).find((m) => m.kind === 'owner');
+    expect(sent).toMatchObject({ taskId: null, body: { text: 'hello worker' } });
+    expect(a.runner.processes.map((p) => p.spec.role)).toEqual(['dispatcher']);
+    expect(systemTexts(a, thread.id)).toContain(
+      "The worker can't start, so your message went to Jarvis.",
+    );
+  });
+
+  it('says a transient start error once, not on every attempt', async () => {
+    const a = app();
+    a.worktrees.failNext(new Error('disk is busy'), 3);
+    const { thread, taskId } = await seeded(a);
+    await a.scheduler.requestWorkerRun(taskId, 'resume');
+    await a.scheduler.requestWorkerRun(taskId, 'resume');
+
+    expect(a.task(taskId).stage).not.toBe('Failed');
+    expect(
+      systemTexts(a, thread.id).filter((t) => t === 'Could not start the run: disk is busy'),
+    ).toHaveLength(1);
+  });
+});
+
+describe('RunScheduler auto-continue', () => {
+  const MAX_TURNS = {
+    type: 'result',
+    subtype: 'error_max_turns',
+    costUsd: 0.1,
+    turns: 60,
+    usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
+  } as const;
+
+  async function setup(stage: TaskStage = 'Implementing', cap = 3) {
+    const a = app();
+    a.config.set(configWith({ autoContinueRuns: cap }));
+    const { thread, taskId } = await createTaskInNewThread(a);
+    setStage(a, taskId, stage);
+    return { a, thread, taskId };
+  }
+  function setStage(a: TestApp, taskId: string, stage: TaskStage): void {
+    a.db.tables.tasks.set(taskId, { ...a.task(taskId), stage });
+  }
+  const continuing = (a: TestApp, threadId: string) =>
+    systemTexts(a, threadId).filter((t) => t.startsWith('Continuing'));
+  const journalOf = (a: TestApp, taskId: string) =>
+    a.db.tables.journal.filter((e) => e.taskId === taskId && e.type === 'auto_continued');
+
+  it('starts the next run after a completed run in Implementing and says so', async () => {
+    const { a, thread, taskId } = await setup();
+
+    await a.runner.forTask(taskId)?.succeed();
+
+    expect(a.runner.live.map((p) => p.spec.taskId)).toEqual([taskId]);
+    expect(a.runner.processes).toHaveLength(2);
+    expect(continuing(a, thread.id)).toEqual([
+      `Continuing ${taskId} in a new run: the worker ended its run at stage Implementing without waiting on anyone (auto-continue 1/3).`,
+    ]);
+    expect(journalOf(a, taskId)).toHaveLength(1);
+  });
+
+  it('does not continue a run of one turn: the worker had nothing left to do', async () => {
+    const { a, thread, taskId } = await setup();
+
+    await a.runner.forTask(taskId)?.exit({ ...MAX_TURNS, subtype: 'success', turns: 1 });
+
+    expect(a.runner.processes).toHaveLength(1);
+    expect(continuing(a, thread.id)).toEqual([]);
+  });
+
+  it('continues after a run that hit its turn limit', async () => {
+    const { a, taskId } = await setup('Reviewing');
+
+    await a.runner.forTask(taskId)?.exit(MAX_TURNS);
+
+    expect(a.runner.processes).toHaveLength(2);
+    expect(a.runner.live).toHaveLength(1);
+  });
+
+  it('does not continue after a stopped run', async () => {
+    const { a, taskId } = await setup();
+
+    await a.runner.forTask(taskId)?.exit({ type: 'stopped' });
+
+    expect(a.runner.processes).toHaveLength(1);
+    expect(a.runner.live).toEqual([]);
+  });
+
+  it('retries a run that crashed after it got going', async () => {
+    const { a, taskId } = await setup();
+
+    a.clock.advanceMinutes(5);
+    await a.runner.forTask(taskId)?.exit({ type: 'exit', code: 137 });
+
+    expect(a.runner.processes).toHaveLength(2);
+    expect(a.runner.live).toHaveLength(1);
+  });
+
+  it('does not retry a run that crashed at once: it would crash again', async () => {
+    const { a, taskId } = await setup();
+
+    await a.runner.forTask(taskId)?.exit({ type: 'exit', code: 1 });
+
+    expect(a.runner.processes).toHaveLength(1);
+    expect(a.runner.live).toEqual([]);
+  });
+
+  describe('after a subscription rate limit', () => {
+    const RATE_LIMITED = { type: 'rate_limited', message: 'usage limit reached' } as const;
+
+    it('waits for the window to reset, says when, then continues by itself', async () => {
+      const { a, thread, taskId } = await setup();
+      const resetsAt = new Date(Date.parse(a.clock.now()) + 60 * 60_000).toISOString();
+      a.db.tables.subscriptionLimits = {
+        fiveHour: { utilization: 1, resetsAt, status: 'rejected' },
+        sevenDay: null,
+        observedAt: a.clock.now(),
+      };
+
+      await a.runner.forTask(taskId)?.exit(RATE_LIMITED);
+
+      expect(a.runner.live).toEqual([]);
+      expect(await a.scheduler.isQueued(taskId)).toBe(true);
+      expect(systemTexts(a, thread.id).some((t) => t.includes('continues by itself after the limit resets'))).toBe(
+        true,
+      );
+
+      a.clock.advanceMinutes(30);
+      await a.scheduler.resumeQueued();
+      expect(a.runner.live).toEqual([]);
+
+      a.clock.advanceMinutes(33);
+      await a.scheduler.resumeQueued();
+      expect(a.runner.live.map((p) => p.spec.taskId)).toEqual([taskId]);
+      expect(await a.scheduler.isQueued(taskId)).toBe(false);
+    });
+
+    it('stops for the owner after three rate-limited runs in a row', async () => {
+      const { a, thread, taskId } = await setup();
+
+      for (let i = 0; i < 3; i++) {
+        await a.runner.forTask(taskId)?.exit(RATE_LIMITED);
+        a.clock.advanceMinutes(40);
+        await a.scheduler.resumeQueued();
+      }
+      await a.runner.forTask(taskId)?.exit(RATE_LIMITED);
+      a.clock.advanceMinutes(40);
+      await a.scheduler.resumeQueued();
+
+      expect(a.runner.processes).toHaveLength(4);
+      expect(a.runner.live).toEqual([]);
+      expect(systemTexts(a, thread.id).at(-1)).toContain('hit the subscription limit 3 times in a row');
+    });
+
+    it('an owner message cancels the wait and starts the run now', async () => {
+      const { a, taskId } = await setup();
+
+      await a.runner.forTask(taskId)?.exit(RATE_LIMITED);
+      await a.scheduler.requestWorkerRun(taskId, 'resume');
+
+      expect(a.runner.live).toHaveLength(1);
+      a.clock.advanceMinutes(40);
+      await a.scheduler.resumeQueued();
+      expect(a.runner.processes).toHaveLength(2);
+    });
+  });
+
+  it.each<TaskStage>(['Blocked', 'PR Open', 'Spec Review'])(
+    'does not continue in %s',
+    async (stage) => {
+      const { a, taskId } = await setup();
+      setStage(a, taskId, stage);
+
+      await a.runner.forTask(taskId)?.succeed();
+
+      expect(a.runner.processes).toHaveLength(1);
+    },
+  );
+
+  it('does not continue while a permission of the task is pending', async () => {
+    const { a, thread, taskId } = await setup();
+    const now = a.clock.now();
+    a.db.tables.permissions.set('perm-1', {
+      id: 'perm-1',
+      runId: 'r',
+      threadId: thread.id,
+      taskId,
+      tool: 'Bash',
+      description: 'x',
+      input: {},
+      status: 'pending',
+      requestedAt: now,
+      expiresAt: now,
+      decidedAt: null,
+    });
+
+    await a.runner.forTask(taskId)?.succeed();
+
+    expect(a.runner.processes).toHaveLength(1);
+  });
+
+  it('does not continue when the limit is 0', async () => {
+    const { a, taskId } = await setup('Implementing', 0);
+
+    await a.runner.forTask(taskId)?.succeed();
+
+    expect(a.runner.processes).toHaveLength(1);
+  });
+
+  it('stops at the cap and tells the owner to write to the thread', async () => {
+    const { a, thread, taskId } = await setup('Implementing', 2);
+
+    await a.runner.forTask(taskId)?.succeed();
+    await a.runner.forTask(taskId)?.succeed();
+    expect(a.runner.processes).toHaveLength(3);
+    await a.runner.forTask(taskId)?.succeed();
+
+    expect(a.runner.processes).toHaveLength(3);
+    expect(a.runner.live).toEqual([]);
+    expect(systemTexts(a, thread.id).at(-1)).toBe(
+      `${taskId} stopped at stage Implementing and auto-continue is used up (2/2): write to the thread to continue.`,
+    );
+  });
+
+  it('counts again from zero when the stage changed', async () => {
+    const { a, taskId } = await setup('Implementing', 1);
+
+    await a.runner.forTask(taskId)?.succeed();
+    setStage(a, taskId, 'Reviewing');
+    await a.runner.forTask(taskId)?.succeed();
+
+    expect(a.runner.processes).toHaveLength(3);
+    expect(journalOf(a, taskId)).toHaveLength(2);
+  });
+
+  it('counts again from zero when the owner retries or answers (requestWorkerRun)', async () => {
+    const { a, taskId } = await setup('Implementing', 1);
+
+    await a.runner.forTask(taskId)?.succeed();
+    await a.runner.forTask(taskId)?.succeed();
+    expect(a.runner.live).toEqual([]);
+    await a.scheduler.requestWorkerRun(taskId, 'retry');
+    await a.runner.forTask(taskId)?.succeed();
+
+    expect(journalOf(a, taskId)).toHaveLength(2);
+  });
+
+  it('counts again from zero after an owner message', async () => {
+    const { a, thread, taskId } = await setup('Implementing', 1);
+
+    await a.runner.forTask(taskId)?.succeed();
+    await a.postOwnerMessage.execute({ threadId: thread.id, text: 'carry on' });
+    await a.runner.forTask(taskId)?.succeed();
+    await a.runner.forTask(taskId)?.succeed();
+
+    expect(journalOf(a, taskId)).toHaveLength(2);
   });
 });

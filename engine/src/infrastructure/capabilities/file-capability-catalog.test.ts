@@ -33,7 +33,8 @@ describe('FileCapabilityCatalog', () => {
     const { skills, agents } = await catalog().list();
 
     const reviewer = agents.find((a) => a.name === 'reviewer');
-    expect(reviewer).toMatchObject({ source: 'builtin', model: 'sonnet', editable: false });
+    expect(reviewer).toMatchObject({ source: 'builtin', model: 'opus', editable: false });
+    expect(reviewer?.description).toMatch(/^The review gate/);
     expect(reviewer?.tools).toContain('Read');
     expect(reviewer?.description).not.toBe('');
     const sdd = skills.find((s) => s.name === 'sdd-flow');

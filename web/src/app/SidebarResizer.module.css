@@ -1,0 +1,49 @@
+/* GR-20: a 9 px hit area straddling the sidebar's right edge, with a hairline that shows on hover. */
+.handle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: -4px;
+  z-index: 5;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.handle[data-side='start'] {
+  inset-inline: -4px auto;
+}
+
+.handle::after {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 4px;
+  width: 1px;
+  background: var(--color-line-3);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+  content: '';
+}
+
+.handle:hover::after,
+.handle[data-dragging]::after,
+.handle:focus-visible::after {
+  opacity: 1;
+}
+
+.handle:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.handle[aria-disabled='true'] {
+  cursor: default;
+  pointer-events: none;
+}
+
+/* Stacked layout: nothing to resize. */
+@media (max-width: 719px) {
+  .handle {
+    display: none;
+  }
+}

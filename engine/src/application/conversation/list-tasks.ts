@@ -46,6 +46,7 @@ export class ListTasks {
                 queued: await this.deps.runs.isQueued(task.id),
                 pendingOwnerCard: cards.length > 0,
                 ciGreen: watch?.summary?.ciGreen ?? false,
+                noLiveRun: !(await tx.runs.listByTask(task.id)).some((r) => r.status === 'running'),
               }),
               prUrl: task.pr?.url ?? null,
             };

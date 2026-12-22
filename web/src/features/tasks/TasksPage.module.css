@@ -1,12 +1,9 @@
 .page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  padding: var(--space-6) var(--page-pad) var(--space-7);
+  composes: page from '../../components/Page.module.css';
 }
 
 .title {
-  margin: 0;
+  composes: title from '../../components/Page.module.css';
 }
 
 .controls {
@@ -18,34 +15,29 @@
 }
 
 .filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  composes: pills from '../../components/Page.module.css';
 }
 
 .filter {
-  padding: var(--space-1) var(--space-3);
-  color: var(--color-text-muted);
-  background: var(--color-surface);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-}
-
-.filter[aria-pressed='true'] {
-  color: var(--color-accent-contrast);
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  font-weight: 600;
+  composes: pill from '../../components/Page.module.css';
 }
 
 .search {
   min-width: 16rem;
-  min-height: 2.25rem;
+  min-height: 2rem;
   padding: var(--space-1) var(--space-3);
+  color: var(--color-text);
   font: inherit;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  background: var(--surface-input);
+  border: 1px solid var(--color-line-2);
+  border-radius: var(--radius-control);
+}
+
+@media (max-width: 719px) {
+  .search {
+    flex: 1 1 100%;
+    min-width: 0;
+    font-size: 1rem;
+  }
 }

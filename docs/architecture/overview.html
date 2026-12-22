@@ -89,39 +89,7 @@ footer{padding-top:24px;border-top:1px solid var(--line);font-size:.84rem;color:
 <section id="parts">
   <h2>Components</h2>
   <p>Everything runs on a single laptop. The engine is the only process that controls the system. Claude does the substantive work, but changes state only through tools the engine provides.</p>
-  <div class="fig"><pre class="mermaid">
-flowchart LR
-    O([Owner])
-    subgraph L[Laptop]
-        W[Web: chat + admin]
-        subgraph E[Engine · Node]
-            API[HTTP API + SSE]
-            UC[Use cases, state machine, limits]
-            RUN[ClaudeCliRunner]
-            WT[Watcher · timer]
-            MCP[Jarvis MCP · tools]
-        end
-        PG[(Postgres · Docker)]
-        D["claude -p · dispatcher"]
-        K["claude -p · worker"]
-        FS[(~/.jarvis: artifacts, worktrees)]
-    end
-    GH[(GitHub)]
-    SRC[(Claude Design · Notion · Google Docs)]
-    S[(Slack · iteration 2)]
-    O --> W
-    W -- REST --> API
-    API -- SSE --> W
-    API --> UC --> PG
-    UC --> RUN --> D & K
-    D & K -- tool calls --> MCP --> API
-    K --> FS
-    K -- MCP with tokens --> SRC
-    K -- git push, gh pr --> GH
-    WT -- poll --> GH
-    WT --> UC
-    S -. Socket Mode .- API
-  </pre></div>
+  <div class="fig"><img src="https://raw.githubusercontent.com/burnjohn/jarvis-agent/main/docs/images/architecture.svg" alt="How Jarvis works: components and how they talk" style="width:100%;height:auto;border-radius:14px"></div>
   <div class="grid3">
     <div class="card s"><span class="role">Engine</span><h3>Plain code</h3><p>Receives messages, stores state, launches Claude, watches GitHub, streams events to the web. It does not “think” itself.</p></div>
     <div class="card a"><span class="role">Dispatcher</span><h3>One session per thread</h3><p>Each of your messages triggers a short run that resumes the thread's session. It understands the request, creates and manages tasks, and replies. It does not write code.</p></div>
@@ -134,63 +102,13 @@ flowchart LR
 
 <section id="flow">
   <h2>Flow of a single task</h2>
-  <div class="fig"><pre class="mermaid">
-sequenceDiagram
-    actor O as Owner
-    participant W as Web
-    participant E as Engine
-    participant D as Dispatcher
-    participant K as Worker
-    participant G as GitHub
-    O->>W: message (new thread)
-    W->>E: POST message
-    E->>D: resume thread session
-    D->>E: create_task
-    E->>E: branch jarvis/T-1 + worktree
-    E->>K: run: context, spec, plan
-    K->>E: submit_spec_for_approval
-    E-->>W: Approve / Comment card
-    Note over K: process exited, slot free
-    O->>W: Approve
-    E->>K: resume: code, checks, review
-    K->>G: push, draft PR
-    K->>E: report_pr
-    loop every 60 s
-        E->>G: checks, reviews, comments
-    end
-    G-->>E: CI failed / reviewer comment
-    E->>K: resume: fix
-    K->>G: new commit
-    G-->>E: CI green + approve
-    E-->>W: summary in thread
-  </pre></div>
+  <div class="fig"><img src="https://raw.githubusercontent.com/burnjohn/jarvis-agent/main/docs/images/task-flow.svg" alt="How a build task flows, step by step" style="width:100%;height:auto;border-radius:14px"></div>
   <p class="cap">While a task waits for you, CI or review, no Claude process runs and no limits are spent. Your message sent while the worker is running goes to its stdin; otherwise it waits for the next run.</p>
 </section>
 
 <section id="stages">
   <h2>Task states</h2>
-  <div class="fig"><pre class="mermaid">
-stateDiagram-v2
-    [*] --> Intake
-    Intake --> Context
-    Context --> SpecReview: spec and plan ready
-    SpecReview --> Context: owner comment
-    SpecReview --> Implementing: Approve
-    Implementing --> Verifying
-    Verifying --> Implementing: check red (up to 3 attempts)
-    Verifying --> Reviewing
-    Reviewing --> Implementing: blocking comment
-    Reviewing --> PROpen: draft PR
-    PROpen --> Fixing: CI failed / comment
-    Fixing --> PROpen: new commit
-    PROpen --> Done: CI green + approve
-    Context --> Blocked: question or no access
-    Implementing --> Blocked: question
-    Blocked --> Context: answer
-    Verifying --> Failed: attempts exhausted
-    Fixing --> Blocked: rounds exhausted
-    Done --> [*]
-  </pre></div>
+  <div class="fig"><img src="https://raw.githubusercontent.com/burnjohn/jarvis-agent/main/docs/images/task-states.svg" alt="Task states and the moves between them" style="width:100%;height:auto;border-radius:14px"></div>
   <p class="cap">A task can be cancelled (<code>Cancelled</code>) from any state: the branch and PR remain. Only states where a process is actually running occupy a worker slot.</p>
 </section>
 
@@ -208,7 +126,7 @@ stateDiagram-v2
     dispatcher.md             <em>how to interpret messages, when to create a task</em>
     worker/context.md · implement.md · fix-ci.md · address-review.md
   agents/                     <em>worker subagents</em>
-    context-researcher.md · plan-verifier.md · implementer.md · reviewer.md
+    context-researcher.md · implementer.md (per lane) · reviewer.md (the gate) · ui-tester.md
   skills/                     <em>SDD process, PR handling, visual verification</em>
   templates/                  <em>context · spec · plan · tasks · result</em>
   settings/worker.json        <em>allow/deny: what is allowed without asking, what is forbidden</em>

@@ -1,23 +1,18 @@
 .indicator {
   display: inline-flex;
-  align-items: center;
   gap: var(--space-1);
-  padding: 0.125rem var(--space-3) 0.125rem var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-  font-size: var(--font-size-sm);
+  align-items: center;
+  font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
 
 .dot {
-  font-size: 0.7em;
   line-height: 1;
 }
 
 .live {
-  color: var(--color-success);
-  background: var(--color-success-bg);
+  color: var(--color-ok);
 }
 
 .live .dot {
@@ -25,13 +20,11 @@
 }
 
 .reconnecting {
-  color: var(--color-warning);
-  background: var(--color-warning-bg);
+  color: var(--color-wait);
 }
 
 .offline {
-  color: var(--color-danger);
-  background: var(--color-danger-bg);
+  color: var(--color-bad);
 }
 
 @keyframes pulse {
@@ -42,5 +35,11 @@
 
   50% {
     opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live .dot {
+    animation: none;
   }
 }

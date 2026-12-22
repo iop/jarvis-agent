@@ -49,6 +49,9 @@ export const PLAYWRIGHT_MCP = '@playwright/mcp@0.0.84';
  */
 export const PLAYWRIGHT_BROWSER_VERSION = '1.65.0-alpha-2026-10-30';
 
+/** The chromium build that release launches; `uiBrowserMissing` looks for its folder. */
+export const PLAYWRIGHT_CHROMIUM_REVISION = '1252';
+
 /**
  * ADR-0014: what the `ui-tester` subagent may do in the browser. Everything that drives the UI
  * the way a person would, plus what it needs to read console and network.
@@ -97,6 +100,12 @@ export const playwrightToolName = (tool: string): string => `mcp__playwright__${
 const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost'] as const;
 
 /**
+ * Firebase's Google sign-in loads its popup script from here even against the Auth emulator; blocked, an
+ * app that signs in with Google can never be checked. The only outside origin the browser may load (ADR-0028).
+ */
+const GOOGLE_SIGN_IN_ORIGIN = 'https://apis.google.com';
+
+/**
  * The web UI (`vite preview`, web/vite.config.ts, compose.yaml) proxies the whole owner `/api`,
  * which has no login: a browser that can open it can approve its own permission cards. It is not
  * in the engine's config, so it is named here, next to the block list that needs it.
@@ -113,7 +122,9 @@ export function playwrightServer(
   // ADR-0026: the ports of the app are chosen by the plan, after this server has started, so the
   // allow-list is "this machine, any port" — and the engine's own API is taken back out of it.
   // Playwright MCP takes **semicolon**-separated lists and evaluates the block-list first.
-  const origins = LOOPBACK_HOSTS.map((host) => `http://${host}:*`).join(';');
+  const origins = [...LOOPBACK_HOSTS.map((host) => `http://${host}:*`), GOOGLE_SIGN_IN_ORIGIN].join(
+    ';',
+  );
   // The engine API, the web UI that proxies it, and Postgres: Jarvis's own services, never the app under test.
   const protectedPorts = [
     ...new Set([enginePort, String(WEB_UI_PORT), ...(ctx.protectedPorts ?? []).map(String)]),
@@ -190,6 +201,20 @@ function ownerPluginDenies(ctx: RunContext): string[] {
   return [`Edit(${path})`, `Write(${path})`];
 }
 
+/** ADR-0031: the same rule for third-party plugins: a worker may not rewrite their hooks or prompts. */
+function vendorPluginDenies(ctx: RunContext): string[] {
+  if (ctx.vendorPluginsDir === undefined) return [];
+  const path = `/${ctx.vendorPluginsDir.replace(/\/+$/, '')}/**`;
+  return [`Edit(${path})`, `Write(${path})`];
+}
+
+/** ATT-19: the owner's files are input; a run cannot rewrite or replace them. */
+function attachmentDenies(ctx: RunContext): string[] {
+  if (ctx.attachmentsDir === undefined) return [];
+  const path = `/${ctx.attachmentsDir.replace(/\/+$/, '')}/**`;
+  return [`Edit(${path})`, `Write(${path})`];
+}
+
 export async function buildWorkerSettings(
   ctx: RunContext,
   taskKind?: RunSpec['taskKind'],
@@ -218,17 +243,29 @@ export async function buildWorkerSettings(
         ...baseBranchDenies(remote, baseBranch),
         ...BROWSER_DENIED_TOOLS.map(playwrightToolName),
         ...ownerPluginDenies(ctx),
+        ...vendorPluginDenies(ctx),
+        ...attachmentDenies(ctx),
         ...claudeAiDenyRules(connectors),
       ]),
     },
   };
 }
 
-/** `agent/SOUL.md` followed by the role prompt: the CLI takes a single system prompt file. */
-export async function buildSystemPrompt(ctx: RunContext, role: RunSpec['role']): Promise<string> {
-  const soul = await readFile(join(ctx.agentDir, 'SOUL.md'), 'utf8');
-  const prompt = await readFile(join(ctx.agentDir, 'prompts', `${role}.md`), 'utf8');
-  return `${soul.trimEnd()}\n\n${prompt.trimEnd()}\n`;
+/**
+ * `agent/SOUL.md` followed by the role prompt: the CLI takes a single system prompt file. A `ui_check` or
+ * `research` worker also gets its own section (`worker.<kind>.md`); a build worker never reads those two.
+ */
+export async function buildSystemPrompt(
+  ctx: RunContext,
+  role: RunSpec['role'],
+  taskKind?: RunSpec['taskKind'],
+): Promise<string> {
+  const read = (name: string) => readFile(join(ctx.agentDir, name), 'utf8');
+  const parts = [await read('SOUL.md'), await read(`prompts/${role}.md`)];
+  if (role === 'worker' && (taskKind === 'ui_check' || taskKind === 'research')) {
+    parts.push(await read(`prompts/worker.${taskKind}.md`));
+  }
+  return `${parts.map((part) => part.trimEnd()).join('\n\n')}\n`;
 }
 
 function substitute(value: unknown, secrets: RunContext['connectorSecrets']): unknown {
@@ -313,7 +350,7 @@ export async function writeRunFiles(runDir: string, spec: RunSpec, ctx: RunConte
       ? await buildWorkerSettings(ctx, spec.taskKind)
       : buildDispatcherSettings(ctx);
   const [system, mcp] = await Promise.all([
-    buildSystemPrompt(ctx, spec.role),
+    buildSystemPrompt(ctx, spec.role, spec.taskKind),
     buildMcpConfig(spec, ctx),
   ]);
   const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;

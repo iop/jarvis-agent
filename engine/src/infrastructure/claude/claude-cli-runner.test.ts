@@ -6,7 +6,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RunEventBody, RunListener, RunSpec } from '../../application/index.js';
-import type { RunOutcome } from '../../domain/index.js';
+import type { TokenUsage } from '@jarvis/shared';
+import type { RunOutcome, SubscriptionLimits } from '../../domain/index.js';
 import { ClaudeCliRunner } from './claude-cli-runner.js';
 import { createRedactor } from '../config/index.js';
 import { specOf } from './spec-fixture.js';
@@ -33,6 +34,14 @@ class Recorder implements RunListener {
   }
   async session(id: string): Promise<void> {
     this.sessions.push(id);
+  }
+  readonly usages: Array<[string, TokenUsage]> = [];
+  readonly limits: SubscriptionLimits[] = [];
+  async usage(messageId: string, usage: TokenUsage): Promise<void> {
+    this.usages.push([messageId, usage]);
+  }
+  async subscriptionLimits(limits: SubscriptionLimits): Promise<void> {
+    this.limits.push(limits);
   }
   async exit(outcome: RunOutcome): Promise<void> {
     this.exits.push(outcome);
@@ -248,6 +257,8 @@ describe('ClaudeCliRunner (against the fake binary)', () => {
         calls.push('session');
         throw new Error('boom');
       },
+      async usage() {},
+      async subscriptionLimits() {},
       async exit(outcome) {
         calls.push(`exit:${outcome.type}`);
         finish();

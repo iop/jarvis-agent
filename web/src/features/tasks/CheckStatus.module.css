@@ -9,13 +9,13 @@
 }
 
 .running {
-  color: var(--color-info);
+  color: var(--color-live);
 }
 
 .passed {
-  color: var(--color-success);
+  color: var(--color-ok);
 }
 
 .failed {
-  color: var(--color-danger);
+  color: var(--color-bad);
 }

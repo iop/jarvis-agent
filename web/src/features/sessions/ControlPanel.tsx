@@ -8,6 +8,7 @@ import {
   useStopRun,
   useTask,
 } from '../../api/queries';
+import { Icon } from '../../components/Icon';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import styles from './ControlPanel.module.css';
 
@@ -67,20 +68,30 @@ export function ControlPanel({ session, activeRunId }: ControlPanelProps) {
   else if (task.data !== undefined && !retryableStage)
     explanations.push(`Retry stage is not available in ${task.data.stage}.`);
 
+  const described = explanations.length > 0 ? 'control-explain' : undefined;
+
   return (
     <section className={styles.panel} aria-label="Controls">
-      <form className={styles.form} onSubmit={onSubmit}>
-        <label className={styles.label}>
-          Message to the session
+      <form className={styles.box} onSubmit={onSubmit}>
+        <label className={styles.field}>
+          <span className="visually-hidden">Message to the session</span>
           <textarea
             className={styles.input}
             rows={2}
+            placeholder="Message to the session"
             value={text}
             onChange={(event) => setText(event.target.value)}
           />
         </label>
-        <button type="submit" className={styles.primary} disabled={sendDisabled}>
-          Send message
+        <button
+          type="submit"
+          className={styles.send}
+          disabled={sendDisabled}
+          aria-label="Send message"
+          title="Send message"
+          aria-describedby={sendDisabled ? described : undefined}
+        >
+          <Icon name="send" size="sm" />
         </button>
       </form>
       <div className={styles.actions}>
@@ -88,6 +99,7 @@ export function ControlPanel({ session, activeRunId }: ControlPanelProps) {
           type="button"
           className={styles.danger}
           disabled={stopDisabled}
+          aria-describedby={stopDisabled ? described : undefined}
           onClick={() => setConfirmStop(true)}
         >
           Stop run
@@ -96,13 +108,14 @@ export function ControlPanel({ session, activeRunId }: ControlPanelProps) {
           type="button"
           className={styles.button}
           disabled={retryDisabled}
+          aria-describedby={retryDisabled ? described : undefined}
           onClick={() => taskId !== null && retry.mutate(taskId)}
         >
           Retry stage
         </button>
       </div>
       {explanations.length > 0 ? (
-        <ul className={styles.explain}>
+        <ul id="control-explain" className={styles.explain}>
           {explanations.map((line) => (
             <li key={line}>{line}</li>
           ))}

@@ -13,6 +13,7 @@ export class TaskWaiting {
       queued: await this.runs.isQueued(task.id),
       pendingOwnerCard: (await tx.messages.openCards(task.id)).length > 0,
       ciGreen: watch?.summary?.ciGreen ?? false,
+      noLiveRun: !(await tx.runs.listByTask(task.id)).some((run) => run.status === 'running'),
     });
   }
 }

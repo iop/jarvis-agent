@@ -41,26 +41,28 @@ For another stack (Python, Ruby, Go, …) the same order applies with its own fi
   "services": [
     // with "image": its own container, reachable from the app BY ITS NAME (db:27017)
     { "name": "db", "image": "mongo:7", "ready": { "tcp": 27017 } },
+    // with "image", "command" is the image's ARGUMENTS (like compose), not a shell command:
+    //   { "name": "mysql", "image": "mysql:8.0", "command": "--skip-log-bin", "ready": { "tcp": 3306 } }
     // without "image": a background process next to the app, reachable on 127.0.0.1
-    { "name": "api", "command": "node server.js", "cwd": "server", "ready": { "tcp": 5001 } },
+    { "name": "api", "command": "node server.js", "cwd": "server", "ready": { "tcp": 25001 } },
   ],
   "app": {
     // what the browser opens
-    "command": "npm run dev -- --host 0.0.0.0 --port 5173",
+    "command": "npm run dev -- --host 0.0.0.0 --port 25173",
     "cwd": "client",
-    "port": 5173,
+    "port": 25173,
     "readyPath": "/",
   },
-  "extraPorts": [5001], // other ports the BROWSER calls: the API
+  "extraPorts": [25001], // other ports the BROWSER calls: the API
   "env": {
     "NODE_ENV": "development",
-    "PORT": "5001",
+    "PORT": "25001",
     "DB_PASSWORD": { "generate": true },
     "MONGO_INITDB_ROOT_USERNAME": "app",
     "MONGO_INITDB_ROOT_PASSWORD": "${DB_PASSWORD}",
     "MONGODB_URI": "mongodb://app:${DB_PASSWORD}@db:27017/app?authSource=admin",
     "JWT_SECRET": { "generate": true },
-    "VITE_API_URL": "http://127.0.0.1:5001",
+    "VITE_API_URL": "http://127.0.0.1:25001",
   },
 }
 ```
@@ -85,6 +87,9 @@ What is true about the place it runs:
 - `app.port` and `extraPorts` are published on the **same numbers** on `127.0.0.1` of this machine —
   that is where the browser runs. So a URL the client calls (`VITE_API_URL`, `NEXT_PUBLIC_API_URL`, a
   CORS origin) is written with `http://127.0.0.1:<port>`, not with a service name.
+- Do not publish a project's default port: other things on this machine already hold the usual ones
+  (5173, 5180, 3000, 8080, 4310), and a `port_busy` refusal costs one of your attempts. Add 20000 to each
+  (`5173` → `25173`, `5001` → `25001`) in the command, in `app.port`, in `extraPorts` and in every URL.
 - Whatever the browser reaches must **listen on `0.0.0.0`**, not on `localhost`: Vite needs
   `--host 0.0.0.0`, Next `-H 0.0.0.0`, Express/Fastify a `0.0.0.0` host. This is the most common reason
   for `not_ready`.

@@ -1,0 +1,34 @@
+name: CI
+
+# Lint, typecheck and the tests that need no Docker: shared, engine (`test:unit`) and web (Vitest).
+# Not here: engine `test:int` (real Postgres, ADR-0011) and web `e2e` (Playwright).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm --filter @jarvis/shared test
+      - run: pnpm --filter @jarvis/engine test:unit
+      - run: pnpm --filter @jarvis/web test
