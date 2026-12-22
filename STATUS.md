@@ -20,6 +20,12 @@ and is half-provisioned, and the laptop sleeps mid-task, so the always-on run is
 
 ## Done
 
+- **Local Grafana for the laptop** (2026-12-22): compose profile `observability` (Alloy,
+  Prometheus, Loki, Grafana; loopback only), `deploy/observability/README.md`. Claude Code's OTLP and the engine
+  log reach Grafana; a real chat run was checked end to end. The integration test
+  `engine/test/observability/telemetry-to-grafana.int.test.ts` proves the chain and needs the stack up. It is a
+  laptop variant of ADR-0016 (Grafana Cloud) and needs an ADR amendment. Open: drop the account attributes
+  (`user_email` and others) in Alloy before any export off the machine.
 - **claude.ai connectors for runs** (2026-11-11, branch `feat/claude-ai-connectors`, ADR-0027, not yet
   deployed): `connectors.claudeAi` lists which of the owner's account connectors (`notion`, `slack`,
   `google_docs`, `google_drive`) dispatcher and worker runs may read. Such a run drops
