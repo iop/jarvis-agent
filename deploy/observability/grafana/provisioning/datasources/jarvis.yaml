@@ -1,0 +1,17 @@
+# Data sources of the local Grafana (profile `observability`). The uids are fixed: the dashboard and the
+# integration test (engine/test/observability) refer to them.
+apiVersion: 1
+
+datasources:
+  - name: Jarvis Prometheus
+    uid: jarvis-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+
+  - name: Jarvis Loki
+    uid: jarvis-loki
+    type: loki
+    access: proxy
+    url: http://loki:3100

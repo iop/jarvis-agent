@@ -82,10 +82,80 @@ services:
       pnpm --filter @jarvis/web exec vite preview --host 0.0.0.0 --port 5180 --strictPort"
     volumes: *runtime-volumes
 
+  # Local observability (profile `observability`, laptop variant of ADR-0016): `docker compose --profile observability up -d`.
+  # Claude Code's OTLP goes to Alloy on 127.0.0.1:4318, then to Prometheus (metrics) and Loki (logs); Grafana reads both.
+  # Run `deploy/observability/prepare-dashboard.sh` once before the first start. Everything is loopback only.
+  alloy:
+    profiles: [observability]
+    image: grafana/alloy:v1.23.0
+    restart: unless-stopped
+    # deltatocumulative is still "experimental" in Alloy 1.23 (ADR-0016 risk: check this on each upgrade).
+    command: run --stability.level=experimental --server.http.listen-addr=127.0.0.1:12345 --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+    depends_on:
+      - prometheus
+      - loki
+    ports:
+      - '127.0.0.1:4318:4318'
+    volumes:
+      - ./deploy/observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - ${JARVIS_HOME:-${HOME}/.jarvis}/logs:/var/log/jarvis:ro
+      - alloy-data:/var/lib/alloy/data
+
+  prometheus:
+    profiles: [observability]
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-otlp-receiver
+    ports:
+      - '127.0.0.1:9090:9090'
+    volumes:
+      - ./deploy/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+
+  loki:
+    profiles: [observability]
+    image: grafana/loki:3.7.11
+    restart: unless-stopped
+    command: -config.file=/etc/loki/config.yaml
+    ports:
+      - '127.0.0.1:3100:3100'
+    volumes:
+      - ./deploy/observability/loki/loki.yaml:/etc/loki/config.yaml:ro
+      - loki-data:/loki
+
+  grafana:
+    profiles: [observability]
+    image: grafana/grafana:13.4.1
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+      - loki
+    environment:
+      # Local admin login (ADR-0015: set it in ~/.jarvis/.env, never here). Anonymous viewers are allowed on
+      # loopback only, so the integration test can query through Grafana without a secret.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in ~/.jarvis/.env}
+      GF_AUTH_ANONYMOUS_ENABLED: 'true'
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+    ports:
+      - '127.0.0.1:3000:3000'
+    volumes:
+      - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/observability/generated/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
 volumes:
   pgdata:
   jarvis-home:
   claude-home:
+  alloy-data:
+  prometheus-data:
+  loki-data:
+  grafana-data:
   node-modules-root:
   node-modules-shared:
   node-modules-engine:

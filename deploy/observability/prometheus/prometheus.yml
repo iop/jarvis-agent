@@ -1,0 +1,14 @@
+# Local Prometheus of the `observability` profile (ADR-0016, laptop variant). It takes metrics only by
+# OTLP push from Alloy; nothing is scraped.
+global:
+  scrape_interval: 60s
+
+otlp:
+  # Resource attributes Jarvis sets on Claude Code's telemetry (child-env.ts). They become labels
+  # (`jarvis_run_id` and so on) instead of living only in `target_info`, so one run can be queried.
+  promote_resource_attributes:
+    - service.name
+    - jarvis.role
+    - jarvis.run_id
+    - jarvis.task_id
+    - jarvis.session_id

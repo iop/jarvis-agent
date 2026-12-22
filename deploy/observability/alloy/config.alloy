@@ -1,0 +1,104 @@
+// Jarvis local observability (laptop). The same role as deploy/alloy/config.alloy on the server
+// (ADR-0016), with two differences: the destination is the local Prometheus and Loki of compose
+// profile `observability` instead of Grafana Cloud, and the engine's JSON log is read from its file,
+// because `cli/start.sh` runs the engine outside journald.
+//
+//   Claude Code (child of the engine) --OTLP http--> 127.0.0.1:4318 --> metrics: Prometheus
+//                                                                   \-> logs:    Loki
+//   ~/.jarvis/logs/engine.log --------------------------------------> Loki
+
+// ---------------------------------------------------------------- Claude Code OTLP
+
+// Inside the container the port must listen on all interfaces; compose publishes it on 127.0.0.1 only.
+otelcol.receiver.otlp "claude" {
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+
+  output {
+    metrics = [otelcol.processor.deltatocumulative.metrics.input]
+    logs    = [otelcol.processor.batch.logs.input]
+  }
+}
+
+// Claude Code sends its counters as deltas; Prometheus accepts only cumulative sums and rejects the
+// rest with "invalid temporality and type combination" (verified against Prometheus 3.17).
+otelcol.processor.deltatocumulative "metrics" {
+  output {
+    metrics = [otelcol.processor.batch.metrics.input]
+  }
+}
+
+otelcol.processor.batch "metrics" {
+  output {
+    metrics = [otelcol.exporter.otlphttp.prometheus.input]
+  }
+}
+
+otelcol.processor.batch "logs" {
+  output {
+    logs = [otelcol.exporter.otlphttp.loki.input]
+  }
+}
+
+// The exporter appends /v1/metrics. Prometheus accepts OTLP at /api/v1/otlp (`--web.enable-otlp-receiver`).
+otelcol.exporter.otlphttp "prometheus" {
+  client {
+    endpoint = "http://prometheus:9090/api/v1/otlp"
+  }
+}
+
+// The exporter appends /v1/logs. Loki accepts OTLP at /otlp.
+otelcol.exporter.otlphttp "loki" {
+  client {
+    endpoint = "http://loki:3100/otlp"
+  }
+}
+
+// ---------------------------------------------------------------- engine log -> Loki
+
+local.file_match "engine" {
+  path_targets = [
+    {"__path__" = "/var/log/jarvis/engine.log", "job" = "jarvis-engine"},
+  ]
+}
+
+loki.source.file "engine" {
+  targets    = local.file_match.engine.targets
+  forward_to = [loki.process.engine.receiver]
+}
+
+// The engine writes one JSON object per line (ConsoleLogger). Lines that are not JSON (the dev
+// server's own output) pass through unchanged. Per-run ids become structured metadata, not labels.
+loki.process "engine" {
+  forward_to = [loki.write.loki.receiver]
+
+  stage.json {
+    expressions = {
+      level  = "level",
+      event  = "event",
+      runId  = "runId",
+      taskId = "taskId",
+    }
+  }
+
+  stage.labels {
+    values = {
+      level = "",
+      event = "",
+    }
+  }
+
+  stage.structured_metadata {
+    values = {
+      runId  = "",
+      taskId = "",
+    }
+  }
+}
+
+loki.write "loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

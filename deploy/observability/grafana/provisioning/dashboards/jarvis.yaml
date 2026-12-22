@@ -1,0 +1,10 @@
+# Loads the dashboard prepared by prepare-dashboard.sh from the generated folder.
+apiVersion: 1
+
+providers:
+  - name: jarvis
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

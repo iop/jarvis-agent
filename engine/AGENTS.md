@@ -32,4 +32,5 @@ Jarvis backend: Fastify 5 + Drizzle ORM + PostgreSQL, onion layers (ADR-0002). R
   database `jarvis_test` (`DATABASE_URL_TEST`). Never run tests against `jarvis`.
 - Unit tests: `src/**/*.test.ts` excluding `*.int.test.ts`. The `int` project runs serially (forks, `maxWorkers: 1`).
 - No test runs the real `claude`; use the fake binary and fakes for ports.
+- `test/observability/*.int.test.ts` needs the local observability stack up (`docker compose --env-file ~/.jarvis/.env --profile observability up -d`, see `deploy/observability/README.md`); it fails without it.
 - Manifests are frozen after T01: report a missing dependency instead of editing `package.json`.
